@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <!--
+    The cloud tile of ThixGlide (home screen, 48 px and larger): the two screens and the gliding pointer of the app icon, and a cloud badge bottom
+    right, so the web app and the desktop app are told apart on a home screen. Maskable: everything important sits inside the safe zone
+    (centre circle of 80 %).
+  -->
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0.55" y2="1">
+      <stop offset="0" stop-color="#5B6BFF"/>
+      <stop offset="1" stop-color="#0B10B0"/>
+    </linearGradient>
+  </defs>
+  <rect x="0" y="0" width="256" height="256" fill="url(#tile)"/>
+  <rect x="44" y="70" width="94" height="66" rx="11" fill="#FFFFFF"/>
+  <rect x="81" y="136" width="14" height="14" fill="#FFFFFF" fill-opacity="0.9"/>
+  <rect x="66" y="148" width="44" height="8" rx="4" fill="#FFFFFF"/>
+  <rect x="148" y="90" width="66" height="46" rx="8" fill="#FFFFFF"/>
+  <path d="M140 138H222L215 148H147Z" fill="#FFFFFF" fill-opacity="0.92"/>
+  <path d="M72 112C90 76 124 72 148 100" fill="none" stroke="#0B10B0" stroke-opacity="0.55" stroke-width="6" stroke-linecap="round" stroke-dasharray="0.1 13"/>
+  <path transform="translate(146 96) scale(1.3)" d="M0 0L0 36L9.5 27.5L16 42L22.5 39L16.2 25.2L28 25Z" fill="#38E1FF" stroke="#0A0F7A" stroke-width="3.2" stroke-linejoin="round"/>
+  <path d="M168 214h40a20 20 0 0 0 2-39.9 27 27 0 0 0-52 6A17 17 0 0 0 168 214z" fill="#0A0F7A" stroke="#FFFFFF" stroke-width="8" stroke-linejoin="round"/>
+</svg>

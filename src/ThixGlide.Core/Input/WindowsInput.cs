@@ -1,0 +1,593 @@
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
+using ThixGlide.Core.Infrastructure;
+
+namespace ThixGlide.Core.Input;
+
+/// <summary>
+/// The input of Windows: low-level hooks for mouse and keyboard on a thread of their own (with its message loop), SendInput to type what another
+/// computer sends. While capturing, the hooks swallow every event and the pointer waits in the middle of the first screen (its moves are the
+/// distance from there), optionally invisible (the system cursors replaced by an empty one, restored from the user's scheme afterwards).
+/// Events ThixGlide typed itself carry a mark and pass. Limits of Windows: no input into windows of administrators (UIPI) unless ThixGlide runs
+/// elevated, none on the secure desktop (sign-in, UAC prompt, Ctrl+Alt+Del).
+/// </summary>
+[SupportedOSPlatform("windows")]
+public sealed class WindowsInput : IInputPlatform
+{
+    /// <summary>The mark of the events ThixGlide types (dwExtraInfo): "tgld".</summary>
+    private static readonly IntPtr OwnMark = 0x74676C64;
+
+    private static readonly uint[] SystemCursors = [32512, 32513, 32514, 32515, 32516, 32640, 32641, 32642, 32643, 32644, 32645, 32646, 32648, 32649, 32650, 32651];
+
+    private readonly object _gate = new();
+    private readonly HashSet<ushort> _keysDown = [];
+    private readonly HashSet<PointerButton> _buttonsDown = [];
+    private Thread? _thread;
+    private uint _threadId;
+    private IntPtr _mouseHook;
+    private IntPtr _keyboardHook;
+    private HookProc? _mouseProc;
+    private HookProc? _keyboardProc;
+    private IInputSink? _sink;
+    private volatile bool _capturing;
+    private (int X, int Y) _parking;
+    private bool _pointerHidden;
+    private ScreenLayout? _screens;
+    private long _screensRead;
+
+    public string? Problem { get; private set; }
+
+    public bool HidePointerWhileCapturing { get; set; } = true;
+
+    public bool IsCapturing
+    {
+        get => _capturing;
+        set
+        {
+            if (_capturing == value)
+            {
+                return;
+            }
+
+            if (value)
+            {
+                _parking = Screens.ParkingPoint;
+                SetCursorPos(_parking.X, _parking.Y);
+                _capturing = true;
+                if (HidePointerWhileCapturing)
+                {
+                    HidePointer();
+                }
+            }
+            else
+            {
+                _capturing = false;
+                ShowPointer();
+            }
+        }
+    }
+
+    public ScreenLayout Screens
+    {
+        get
+        {
+            var now = Environment.TickCount64;
+            if (_screens is { } cached && now - _screensRead < 2000)
+            {
+                return cached;
+            }
+
+            var screens = new List<ScreenRect>();
+            MonitorEnumProc callback = (IntPtr monitor, IntPtr hdc, ref Rect rect, IntPtr data) =>
+            {
+                var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+                if (GetMonitorInfo(monitor, ref info))
+                {
+                    var r = info.Monitor;
+                    screens.Add(new ScreenRect(r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top));
+                }
+
+                return true;
+            };
+            EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, callback, IntPtr.Zero);
+            GC.KeepAlive(callback);
+
+            // the primary screen first: it holds (0, 0)
+            screens.Sort((a, b) => (b.Contains(0, 0) ? 1 : 0) - (a.Contains(0, 0) ? 1 : 0));
+            _screens = screens.Count > 0 ? new ScreenLayout(screens) : ScreenLayout.Default;
+            _screensRead = now;
+            return _screens;
+        }
+    }
+
+    public (int X, int Y) PointerPosition => GetCursorPos(out var point) ? (point.X, point.Y) : (0, 0);
+
+    public bool Start(IInputSink sink)
+    {
+        Stop();
+        _sink = sink;
+        Problem = null;
+        // a crash while the pointer was hidden left the empty cursors: the scheme of the user again
+        SystemParametersInfo(SpiSetCursors, 0, IntPtr.Zero, 0);
+
+        using var started = new ManualResetEventSlim();
+        _thread = new Thread(() => RunHooks(started)) { IsBackground = true, Name = "ThixGlide input hooks", Priority = ThreadPriority.Highest };
+        _thread.Start();
+        started.Wait(TimeSpan.FromSeconds(5));
+        return Problem is null;
+    }
+
+    public void Stop()
+    {
+        IsCapturing = false;
+        if (_thread is { } thread)
+        {
+            PostThreadMessage(_threadId, WmQuit, IntPtr.Zero, IntPtr.Zero);
+            thread.Join(TimeSpan.FromSeconds(2));
+        }
+
+        _thread = null;
+        _sink = null;
+        ReleaseAll();
+    }
+
+    public void MovePointer(int x, int y)
+    {
+        var virtualLeft = GetSystemMetrics(76);
+        var virtualTop = GetSystemMetrics(77);
+        var virtualWidth = Math.Max(2, GetSystemMetrics(78));
+        var virtualHeight = Math.Max(2, GetSystemMetrics(79));
+        var input = MouseInput(
+            (int)Math.Round((x - virtualLeft) * 65535.0 / (virtualWidth - 1)),
+            (int)Math.Round((y - virtualTop) * 65535.0 / (virtualHeight - 1)),
+            0, MouseEventMove | MouseEventAbsolute | MouseEventVirtualDesk);
+        Send(input);
+    }
+
+    public void Button(PointerButton button, bool down)
+    {
+        var (flags, data) = button switch
+        {
+            PointerButton.Left => (down ? 0x0002u : 0x0004u, 0),
+            PointerButton.Right => (down ? 0x0008u : 0x0010u, 0),
+            PointerButton.Middle => (down ? 0x0020u : 0x0040u, 0),
+            PointerButton.Back => (down ? 0x0080u : 0x0100u, 1),
+            _ => (down ? 0x0080u : 0x0100u, 2),
+        };
+        lock (_gate)
+        {
+            if (down)
+            {
+                _buttonsDown.Add(button);
+            }
+            else
+            {
+                _buttonsDown.Remove(button);
+            }
+        }
+
+        Send(MouseInput(0, 0, data, flags));
+    }
+
+    public void Wheel(int dx, int dy)
+    {
+        if (dy != 0)
+        {
+            Send(MouseInput(0, 0, dy, 0x0800));
+        }
+
+        if (dx != 0)
+        {
+            Send(MouseInput(0, 0, dx, 0x1000));
+        }
+    }
+
+    public void Key(ushort usage, bool down)
+    {
+        if (KeyMap.ToWindows(usage) is not { } key)
+        {
+            return;
+        }
+
+        lock (_gate)
+        {
+            if (down)
+            {
+                _keysDown.Add(usage);
+            }
+            else
+            {
+                _keysDown.Remove(usage);
+            }
+        }
+
+        var flags = KeyEventScanCode | (key.Extended ? KeyEventExtended : 0) | (down ? 0 : KeyEventUp);
+        Send(new Input { Type = 1, Union = new InputUnion { Keyboard = new KeyboardInput { Scan = key.Scan, Flags = flags, ExtraInfo = OwnMark } } });
+    }
+
+    public void ReleaseAll()
+    {
+        ushort[] keys;
+        PointerButton[] buttons;
+        lock (_gate)
+        {
+            keys = [.. _keysDown];
+            buttons = [.. _buttonsDown];
+        }
+
+        foreach (var key in keys)
+        {
+            Key(key, false);
+        }
+
+        foreach (var button in buttons)
+        {
+            Button(button, false);
+        }
+    }
+
+    public void RequestPermission()
+    {
+    }
+
+    public void Dispose() => Stop();
+
+    // ---- Hooks -------------------------------------------------------------------------------------------------------
+
+    private void RunHooks(ManualResetEventSlim started)
+    {
+        _threadId = GetCurrentThreadId();
+        _mouseProc = OnMouse;
+        _keyboardProc = OnKeyboard;
+        var module = GetModuleHandle(null);
+        _mouseHook = SetWindowsHookEx(14, _mouseProc, module, 0);
+        _keyboardHook = SetWindowsHookEx(13, _keyboardProc, module, 0);
+        if (_mouseHook == IntPtr.Zero || _keyboardHook == IntPtr.Zero)
+        {
+            Problem = $"Windows hat die Eingabe nicht freigegeben ({new Win32Exception(Marshal.GetLastWin32Error()).Message}).";
+            Log.Warning($"Input hooks: {Problem}");
+            Unhook();
+            started.Set();
+            return;
+        }
+
+        started.Set();
+        Log.Info("Input hooks installed");
+        while (GetMessage(out var message, IntPtr.Zero, 0, 0) > 0)
+        {
+            TranslateMessage(ref message);
+            DispatchMessage(ref message);
+        }
+
+        Unhook();
+        Log.Info("Input hooks removed");
+    }
+
+    private void Unhook()
+    {
+        if (_mouseHook != IntPtr.Zero)
+        {
+            UnhookWindowsHookEx(_mouseHook);
+            _mouseHook = IntPtr.Zero;
+        }
+
+        if (_keyboardHook != IntPtr.Zero)
+        {
+            UnhookWindowsHookEx(_keyboardHook);
+            _keyboardHook = IntPtr.Zero;
+        }
+    }
+
+    private IntPtr OnMouse(int code, IntPtr message, IntPtr data)
+    {
+        if (code < 0 || _sink is not { } sink)
+        {
+            return CallNextHookEx(IntPtr.Zero, code, message, data);
+        }
+
+        var info = Marshal.PtrToStructure<MouseHookInfo>(data);
+        if ((info.Flags & 0x01) != 0)
+        {
+            // typed by a program (ThixGlide itself, a remote control): never swallowed
+            return CallNextHookEx(IntPtr.Zero, code, message, data);
+        }
+
+        var kind = (int)message;
+        try
+        {
+            if (!_capturing)
+            {
+                if (kind == 0x0200)
+                {
+                    sink.OnLocalMove(info.Point.X, info.Point.Y);
+                }
+
+                return CallNextHookEx(IntPtr.Zero, code, message, data);
+            }
+
+            var wheel = (short)((info.MouseData >> 16) & 0xFFFF);
+            switch (kind)
+            {
+                case 0x0200:
+                    var dx = info.Point.X - _parking.X;
+                    var dy = info.Point.Y - _parking.Y;
+                    if (dx != 0 || dy != 0)
+                    {
+                        sink.OnCapturedMove(dx, dy);
+                    }
+
+                    break;
+                case 0x0201 or 0x0202:
+                    sink.OnCapturedButton(PointerButton.Left, kind == 0x0201);
+                    break;
+                case 0x0204 or 0x0205:
+                    sink.OnCapturedButton(PointerButton.Right, kind == 0x0204);
+                    break;
+                case 0x0207 or 0x0208:
+                    sink.OnCapturedButton(PointerButton.Middle, kind == 0x0207);
+                    break;
+                case 0x020B or 0x020C:
+                    sink.OnCapturedButton(wheel == 1 ? PointerButton.Back : PointerButton.Forward, kind == 0x020B);
+                    break;
+                case 0x020A:
+                    sink.OnCapturedWheel(0, wheel);
+                    break;
+                case 0x020E:
+                    sink.OnCapturedWheel(wheel, 0);
+                    break;
+            }
+        }
+        catch (Exception exception)
+        {
+            Log.Warning($"Mouse hook: {exception.Message}");
+        }
+
+        return _capturing ? 1 : CallNextHookEx(IntPtr.Zero, code, message, data);
+    }
+
+    private IntPtr OnKeyboard(int code, IntPtr message, IntPtr data)
+    {
+        if (code < 0 || !_capturing || _sink is not { } sink)
+        {
+            return CallNextHookEx(IntPtr.Zero, code, message, data);
+        }
+
+        var info = Marshal.PtrToStructure<KeyboardHookInfo>(data);
+        if ((info.Flags & 0x10) != 0)
+        {
+            return CallNextHookEx(IntPtr.Zero, code, message, data);
+        }
+
+        var usage = KeyMap.FromWindows((ushort)info.ScanCode, (info.Flags & 0x01) != 0, (int)info.VirtualKey);
+        var down = (info.Flags & 0x80) == 0;
+        try
+        {
+            if (usage != 0 && !sink.OnCapturedKey(usage, down))
+            {
+                return CallNextHookEx(IntPtr.Zero, code, message, data);
+            }
+        }
+        catch (Exception exception)
+        {
+            Log.Warning($"Keyboard hook: {exception.Message}");
+        }
+
+        return 1;
+    }
+
+    // ---- The pointer -------------------------------------------------------------------------------------------------
+
+    private void HidePointer()
+    {
+        if (_pointerHidden)
+        {
+            return;
+        }
+
+        var and = Enumerable.Repeat((byte)0xFF, 32 * 4).ToArray();
+        var xor = new byte[32 * 4];
+        foreach (var id in SystemCursors)
+        {
+            var empty = CreateCursor(IntPtr.Zero, 0, 0, 32, 32, and, xor);
+            if (empty != IntPtr.Zero && !SetSystemCursor(empty, id))
+            {
+                DestroyCursor(empty);
+            }
+        }
+
+        _pointerHidden = true;
+    }
+
+    private void ShowPointer()
+    {
+        if (!_pointerHidden)
+        {
+            return;
+        }
+
+        SystemParametersInfo(SpiSetCursors, 0, IntPtr.Zero, 0);
+        _pointerHidden = false;
+    }
+
+    private static Input MouseInput(int dx, int dy, int data, uint flags) => new()
+    {
+        Type = 0,
+        Union = new InputUnion { Mouse = new MouseInputData { X = dx, Y = dy, MouseData = data, Flags = flags, ExtraInfo = OwnMark } },
+    };
+
+    private static void Send(Input input)
+    {
+        var inputs = new[] { input };
+        if (SendInput(1, inputs, Marshal.SizeOf<Input>()) == 0)
+        {
+            Log.Warning($"SendInput refused ({Marshal.GetLastWin32Error()}): a window of an administrator or the secure desktop is in front");
+        }
+    }
+
+    // ---- Native ------------------------------------------------------------------------------------------------------
+
+    private const uint WmQuit = 0x0012;
+    private const uint SpiSetCursors = 0x0057;
+    private const uint MouseEventMove = 0x0001;
+    private const uint MouseEventAbsolute = 0x8000;
+    private const uint MouseEventVirtualDesk = 0x4000;
+    private const uint KeyEventExtended = 0x0001;
+    private const uint KeyEventUp = 0x0002;
+    private const uint KeyEventScanCode = 0x0008;
+
+    private delegate IntPtr HookProc(int code, IntPtr message, IntPtr data);
+
+    private delegate bool MonitorEnumProc(IntPtr monitor, IntPtr hdc, ref Rect rect, IntPtr data);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Point
+    {
+        public int X;
+        public int Y;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Rect
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MonitorInfo
+    {
+        public int Size;
+        public Rect Monitor;
+        public Rect Work;
+        public uint Flags;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MouseHookInfo
+    {
+        public Point Point;
+        public uint MouseData;
+        public uint Flags;
+        public uint Time;
+        public IntPtr ExtraInfo;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct KeyboardHookInfo
+    {
+        public uint VirtualKey;
+        public uint ScanCode;
+        public uint Flags;
+        public uint Time;
+        public IntPtr ExtraInfo;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Message
+    {
+        public IntPtr Window;
+        public uint Kind;
+        public IntPtr WParam;
+        public IntPtr LParam;
+        public uint Time;
+        public Point Point;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Input
+    {
+        public uint Type;
+        public InputUnion Union;
+    }
+
+    [StructLayout(LayoutKind.Explicit)]
+    private struct InputUnion
+    {
+        [FieldOffset(0)]
+        public MouseInputData Mouse;
+
+        [FieldOffset(0)]
+        public KeyboardInput Keyboard;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MouseInputData
+    {
+        public int X;
+        public int Y;
+        public int MouseData;
+        public uint Flags;
+        public uint Time;
+        public IntPtr ExtraInfo;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct KeyboardInput
+    {
+        public ushort VirtualKey;
+        public ushort Scan;
+        public uint Flags;
+        public uint Time;
+        public IntPtr ExtraInfo;
+    }
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern IntPtr SetWindowsHookEx(int hook, HookProc proc, IntPtr module, uint threadId);
+
+    [DllImport("user32.dll")]
+    private static extern bool UnhookWindowsHookEx(IntPtr hook);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr CallNextHookEx(IntPtr hook, int code, IntPtr message, IntPtr data);
+
+    [DllImport("user32.dll")]
+    private static extern int GetMessage(out Message message, IntPtr window, uint min, uint max);
+
+    [DllImport("user32.dll")]
+    private static extern bool TranslateMessage(ref Message message);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr DispatchMessage(ref Message message);
+
+    [DllImport("user32.dll")]
+    private static extern bool PostThreadMessage(uint thread, uint message, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("kernel32.dll")]
+    private static extern uint GetCurrentThreadId();
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr GetModuleHandle(string? name);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern uint SendInput(uint count, Input[] inputs, int size);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetCursorPos(int x, int y);
+
+    [DllImport("user32.dll")]
+    private static extern bool GetCursorPos(out Point point);
+
+    [DllImport("user32.dll")]
+    private static extern int GetSystemMetrics(int index);
+
+    [DllImport("user32.dll")]
+    private static extern bool EnumDisplayMonitors(IntPtr hdc, IntPtr clip, MonitorEnumProc callback, IntPtr data);
+
+    [DllImport("user32.dll")]
+    private static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr CreateCursor(IntPtr instance, int hotX, int hotY, int width, int height, byte[] andPlane, byte[] xorPlane);
+
+    [DllImport("user32.dll")]
+    private static extern bool DestroyCursor(IntPtr cursor);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetSystemCursor(IntPtr cursor, uint id);
+
+    [DllImport("user32.dll")]
+    private static extern bool SystemParametersInfo(uint action, uint parameter, IntPtr value, uint flags);
+}

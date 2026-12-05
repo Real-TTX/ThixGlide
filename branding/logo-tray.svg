@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 256 256">
+  <!--
+    ThixGlide tray / menu bar glyph (16-22 px): one colour, no tile – the pointer with two lines of motion behind it. On macOS it is a template
+    image (black + alpha; the menu bar colours it), on Windows the app uses the small icon instead.
+  -->
+  <path transform="translate(104 20) scale(4.9)" d="M0 0L0 36L9.5 27.5L16 42L22.5 39L16.2 25.2L28 25Z" fill="#000000"/>
+  <path d="M22 118H82M44 168H96" stroke="#000000" stroke-width="26" stroke-linecap="round"/>
+</svg>

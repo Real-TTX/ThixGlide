@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/ThixGlide.Core/ThixGlide.Core.csproj" />
+    <Project Path="src/ThixGlide/ThixGlide.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ThixGlide.Tests/ThixGlide.Tests.csproj" />
+  </Folder>
+</Solution>

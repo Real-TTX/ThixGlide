@@ -1,0 +1,238 @@
+using System.Buffers.Binary;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using ThixGlide.Core.Input;
+using ThixGlide.Core.Models;
+
+namespace ThixGlide.Core.Network;
+
+/// <summary>
+/// The protocol between two ThixGlide computers (TCP, default port 24860; UDP 24861 announces computers in the local network):
+///
+///  1. Both send a <see cref="Hello"/> in the clear: id, name, system, the public key of the installation, a fresh ECDH key (P-256) and a nonce.
+///  2. Both derive the keys of the session from the ECDH secret with HKDF, salted with the transcript (SHA-256 of both hellos): one key for each
+///     direction, AES-256-GCM with a counter as nonce from then on – every frame after the hellos is encrypted and authenticated.
+///  3. Both send an <see cref="Proof"/>: a signature of the transcript with the key of the installation (so nobody in the middle can swap the ECDH
+///     keys) and – when a pairing code was typed – an HMAC of the transcript with that code.
+///  4. The computer that was called answers a <see cref="Verdict"/>: Accepted (paired, or the code was right), Waiting (a request: the person there
+///     decides; both screens show the same six-digit comparison code from the transcript), or Refused.
+///  5. Then <see cref="GlideMessage"/>s both ways: the pointer enters and leaves, moves, buttons, wheel, keys, the clipboard, pings.
+/// </summary>
+public static class GlideProtocol
+{
+    public const int DefaultPort = 24860;
+
+    public const int Version = 1;
+
+    /// <summary>The largest frame (a clipboard text of 1 MB fits).</summary>
+    public const int MaxFrameLength = 1_200_000;
+
+    /// <summary>The longest clipboard text that travels (characters).</summary>
+    public const int MaxClipboardLength = 500_000;
+
+    public static readonly JsonSerializerOptions Json = CreateJson();
+
+    /// <summary>The transcript of a handshake: SHA-256 over the hello of the caller and the hello of the called computer.</summary>
+    public static byte[] Transcript(ReadOnlySpan<byte> callerHello, ReadOnlySpan<byte> calledHello)
+    {
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        hash.AppendData("ThixGlide handshake 1"u8);
+        Span<byte> length = stackalloc byte[4];
+        BinaryPrimitives.WriteInt32BigEndian(length, callerHello.Length);
+        hash.AppendData(length);
+        hash.AppendData(callerHello);
+        BinaryPrimitives.WriteInt32BigEndian(length, calledHello.Length);
+        hash.AppendData(length);
+        hash.AppendData(calledHello);
+        return hash.GetHashAndReset();
+    }
+
+    /// <summary>The two keys of a session (caller → called, called → caller) from the ECDH secret.</summary>
+    public static (byte[] CallerToCalled, byte[] CalledToCaller) SessionKeys(byte[] sharedSecret, byte[] transcript) => (
+        HKDF.DeriveKey(HashAlgorithmName.SHA256, sharedSecret, 32, transcript, "ThixGlide caller to called"u8.ToArray()),
+        HKDF.DeriveKey(HashAlgorithmName.SHA256, sharedSecret, 32, transcript, "ThixGlide called to caller"u8.ToArray()));
+
+    /// <summary>What a computer signs: the transcript and its role.</summary>
+    public static byte[] SignedPart(byte[] transcript, bool isCaller) =>
+        [.. Encoding.ASCII.GetBytes(isCaller ? "ThixGlide caller proof" : "ThixGlide called proof"), .. transcript];
+
+    /// <summary>The proof of a pairing code: HMAC-SHA256 of the transcript and the role, with the code as key.</summary>
+    public static byte[] CodeProof(string code, byte[] transcript, bool isCaller) =>
+        HMACSHA256.HashData(SHA256.HashData(Encoding.UTF8.GetBytes("ThixGlide pairing code " + NormalizeCode(code))), SignedPart(transcript, isCaller));
+
+    /// <summary>The six digits both screens show while a request waits: if they match, nobody sits in between.</summary>
+    public static string ComparisonCode(byte[] transcript)
+    {
+        var hash = SHA256.HashData([.. "ThixGlide comparison"u8, .. transcript]);
+        var number = BinaryPrimitives.ReadUInt32BigEndian(hash) % 1_000_000;
+        return number.ToString("000 000", System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>A pairing code as typed: only its digits.</summary>
+    public static string NormalizeCode(string code) => new([.. code.Where(char.IsAsciiDigit)]);
+
+    private static JsonSerializerOptions CreateJson()
+    {
+        var options = new JsonSerializerOptions(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
+        options.Converters.Add(new JsonStringEnumConverter());
+        return options;
+    }
+}
+
+/// <summary>The first frame of each side (in the clear).</summary>
+public sealed record Hello
+{
+    public int Version { get; init; } = GlideProtocol.Version;
+
+    public Guid ComputerId { get; init; }
+
+    public string Name { get; init; } = "";
+
+    public ComputerPlatform Platform { get; init; }
+
+    /// <summary>The public key of the installation (SubjectPublicKeyInfo, Base64).</summary>
+    public string PublicKey { get; init; } = "";
+
+    /// <summary>The ECDH key of this session (SubjectPublicKeyInfo, Base64).</summary>
+    public string SessionKey { get; init; } = "";
+
+    public string Nonce { get; init; } = "";
+
+    /// <summary>The port this computer listens on (the other one can call back).</summary>
+    public int Port { get; init; }
+
+    /// <summary>The caller typed a pairing code (its proof follows).</summary>
+    public bool WithCode { get; init; }
+}
+
+/// <summary>The second frame of each side (encrypted).</summary>
+public sealed record Proof
+{
+    public string Signature { get; init; } = "";
+
+    public string? CodeProof { get; init; }
+}
+
+public enum VerdictOutcome
+{
+    Accepted = 0,
+    Waiting = 1,
+    Refused = 2,
+}
+
+/// <summary>The answer of the called computer (encrypted).</summary>
+public sealed record Verdict(VerdictOutcome Outcome, string Message = "");
+
+public enum MessageKind : byte
+{
+    /// <summary>The pointer comes in: through which edge of the receiver, how far along it.</summary>
+    Enter = 1,
+
+    /// <summary>The pointer went past an edge of the sender (the receiver controls it and decides where it goes).</summary>
+    Leave = 2,
+
+    Move = 3,
+    Button = 4,
+    Wheel = 5,
+    Key = 6,
+
+    /// <summary>The text of the clipboard (UTF-8).</summary>
+    Clipboard = 7,
+
+    /// <summary>The computer that sent the mouse takes it back: the receiver lets go of every key.</summary>
+    Release = 8,
+
+    Ping = 9,
+    Pong = 10,
+
+    /// <summary>The sender ends the connection (quit, sharing off).</summary>
+    Bye = 11,
+}
+
+/// <summary>One message after the handshake – a compact binary form (kind, then the fields big-endian), so a move is 5 bytes.</summary>
+public readonly record struct GlideMessage(MessageKind Kind, ScreenEdge Edge = ScreenEdge.Left, double Fraction = 0, int X = 0, int Y = 0,
+    PointerButton Button = PointerButton.Left, ushort Key = 0, bool Down = false, string? Text = null)
+{
+    public static GlideMessage Enter(ScreenEdge edge, double fraction) => new(MessageKind.Enter, edge, fraction);
+
+    public static GlideMessage Leave(ScreenEdge edge, double fraction) => new(MessageKind.Leave, edge, fraction);
+
+    public static GlideMessage Move(int dx, int dy) => new(MessageKind.Move, X: dx, Y: dy);
+
+    public static GlideMessage Click(PointerButton button, bool down) => new(MessageKind.Button, Button: button, Down: down);
+
+    public static GlideMessage Scroll(int dx, int dy) => new(MessageKind.Wheel, X: dx, Y: dy);
+
+    public static GlideMessage Press(ushort usage, bool down) => new(MessageKind.Key, Key: usage, Down: down);
+
+    public static GlideMessage ClipboardText(string text) => new(MessageKind.Clipboard, Text: text);
+
+    public static GlideMessage Simple(MessageKind kind) => new(kind);
+
+    public byte[] Encode()
+    {
+        switch (Kind)
+        {
+            case MessageKind.Enter or MessageKind.Leave:
+                var edge = new byte[1 + 1 + 4];
+                edge[0] = (byte)Kind;
+                edge[1] = (byte)Edge;
+                BinaryPrimitives.WriteSingleBigEndian(edge.AsSpan(2), (float)Fraction);
+                return edge;
+            case MessageKind.Move or MessageKind.Wheel:
+                var move = new byte[1 + 4 + 4];
+                move[0] = (byte)Kind;
+                BinaryPrimitives.WriteInt32BigEndian(move.AsSpan(1), X);
+                BinaryPrimitives.WriteInt32BigEndian(move.AsSpan(5), Y);
+                return move;
+            case MessageKind.Button:
+                return [(byte)Kind, (byte)Button, Down ? (byte)1 : (byte)0];
+            case MessageKind.Key:
+                var key = new byte[1 + 2 + 1];
+                key[0] = (byte)Kind;
+                BinaryPrimitives.WriteUInt16BigEndian(key.AsSpan(1), Key);
+                key[3] = Down ? (byte)1 : (byte)0;
+                return key;
+            case MessageKind.Clipboard:
+                return [(byte)Kind, .. Encoding.UTF8.GetBytes(Text ?? "")];
+            default:
+                return [(byte)Kind];
+        }
+    }
+
+    /// <summary>A message from its bytes (null: unknown or broken – it is skipped).</summary>
+    public static GlideMessage? Decode(ReadOnlySpan<byte> bytes)
+    {
+        if (bytes.Length == 0 || !Enum.IsDefined((MessageKind)bytes[0]))
+        {
+            return null;
+        }
+
+        var kind = (MessageKind)bytes[0];
+        var body = bytes[1..];
+        switch (kind)
+        {
+            case MessageKind.Enter or MessageKind.Leave:
+                if (body.Length < 5 || body[0] > (byte)ScreenEdge.Bottom)
+                {
+                    return null;
+                }
+
+                var fraction = BinaryPrimitives.ReadSingleBigEndian(body[1..]);
+                return new GlideMessage(kind, (ScreenEdge)body[0], float.IsFinite(fraction) ? Math.Clamp(fraction, 0, 1) : 0.5);
+            case MessageKind.Move or MessageKind.Wheel:
+                return body.Length < 8 ? null : new GlideMessage(kind, X: BinaryPrimitives.ReadInt32BigEndian(body), Y: BinaryPrimitives.ReadInt32BigEndian(body[4..]));
+            case MessageKind.Button:
+                return body.Length < 2 || body[0] > (byte)PointerButton.Forward ? null : new GlideMessage(kind, Button: (PointerButton)body[0], Down: body[1] != 0);
+            case MessageKind.Key:
+                return body.Length < 3 ? null : new GlideMessage(kind, Key: BinaryPrimitives.ReadUInt16BigEndian(body), Down: body[2] != 0);
+            case MessageKind.Clipboard:
+                var text = Encoding.UTF8.GetString(body);
+                return new GlideMessage(kind, Text: text.Length > GlideProtocol.MaxClipboardLength ? text[..GlideProtocol.MaxClipboardLength] : text);
+            default:
+                return new GlideMessage(kind);
+        }
+    }
+}

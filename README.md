@@ -1,2 +1,86 @@
+<p align="center"><img src="branding/png/thixglide-full.png" alt="ThixGlide" width="420"></p>
+
 # ThixGlide
-Maus und Tastatur nahtlos über den Bildschirmrand zwischen PCs teilen – Teil von ThixApps
+
+**Eine Maus und eine Tastatur für alle deine Computer** – Windows und Mac (C#, Avalonia mit MatDesktop). Der Desktop-PC mit Maus und Tastatur,
+daneben das Notebook: Fahr mit dem Zeiger über den Rand des Bildschirms, und er ist auf dem Notebook – mit Tastatur, Mausrad, Tasten und der
+Zwischenablage. Zurück geht es genauso, oder jederzeit mit **Strg+Alt+Esc**.
+
+- **Nahtlos über den Rand:** die Anordnung der Computer wie auf deinem Tisch (ziehen und ablegen) – rechts, links, oben, unten, auch mehrere in
+  einer Reihe. Der Zeiger kommt auf der gleichen Höhe an, auf der er gegangen ist, auch bei Bildschirmen verschiedener Größe. Die Ecken bleiben
+  auf Wunsch frei (heiße Ecken), eine Verzögerung am Rand verhindert versehentliches Wechseln.
+- **Windows ↔ Mac:** die Tasten gehen nach ihrem Platz auf der Tastatur hinüber (das Tastaturlayout des Ziel-Computers gilt); **Strg und Cmd
+  tauschen** pro Computer, damit Kopieren Strg+C bleibt. Doppelklicks, Ziehen mit gedrückter Taste, Zurück/Vor-Tasten und das seitliche Mausrad
+  kommen mit.
+- **Zwischenablage:** kopierter Text geht mit der Maus hinüber und kommt mit ihr zurück (pro Computer ausschaltbar).
+- **Einmal koppeln:** mit der **IP-Adresse** (oder dem Namen im Netzwerk) – der andere Computer **fragt einmal nach**, beide zeigen denselben
+  sechsstelligen Vergleichscode – oder mit dem **Kopplungscode**, den der andere Computer anzeigt (sechs Ziffern, fünf Minuten, einmal gültig):
+  dann ohne Rückfrage. Computer im selben Netzwerk **finden sich von selbst** (UDP).
+- **Über die ThixCloud geteilt:** mit ThixCloud (MatCloud) kennen alle Computer deines Kontos dieselbe Anordnung und dieselben Kopplungen – ein
+  Computer, den du einmal erlaubt hast, wird auf keinem deiner Computer noch einmal gefragt. Die privaten Schlüssel verlassen die Computer nie.
+- **Sicher:** jede Installation hat ihren eigenen Schlüssel (ECDSA P-256); jede Verbindung ist mit einem frischen Schlüssel (ECDH) und
+  **AES-256-GCM** verschlüsselt, beide Seiten beweisen mit einer Signatur, dass sie der gekoppelte Computer sind. Administratoren können per
+  Richtlinie sperren (Einstellungen, Cloud, Updates, Netzwerk).
+- **Läuft im Hintergrund:** startet bei der Anmeldung, lebt im Infobereich / in der Menüleiste, aktualisiert sich selbst (auf Wunsch
+  vollautomatisch).
+
+![Die Anordnung: der Mauszeiger ist gerade auf dem MacBook](docs/images/main-overview-light.png)
+
+## Screenshots
+
+| Computer | Ein Computer |
+|---|---|
+| ![Alle Computer mit Platz und Zustand](docs/images/main-computers-dark.png) | ![Name, Platz, Verbindung, Optionen, Sicherheit](docs/images/main-computer-dark.png) |
+
+| Kopplungen | Eine Kopplung |
+|---|---|
+| ![Wer wem vertraut – per Anfrage oder Code](docs/images/main-pairings-light.png) | ![Fingerabdrücke, Art, erlaubt auf, seit](docs/images/main-pairing-light.png) |
+
+| Computer koppeln | Warten auf die Erlaubnis |
+|---|---|
+| ![Adresse, Port, Kopplungscode](docs/images/dialog-pair-light.png) | ![Derselbe Vergleichscode auf beiden Bildschirmen](docs/images/dialog-pair-waiting-light.png) |
+
+| Kopplungscode | Eine Anfrage |
+|---|---|
+| ![Sechs Ziffern, fünf Minuten](docs/images/dialog-code-dark.png) | ![Erlauben oder ablehnen](docs/images/dialog-request-dark.png) |
+
+| Teilen | Einstellungen |
+|---|---|
+| ![Anfragen, Sichtbarkeit, Zeiger, Verzögerung, Ecken, Port](docs/images/main-sharing-light.png) | ![Autostart, Name, Erscheinungsbild](docs/images/main-settings-dark.png) |
+
+## Installieren
+
+- **Windows:** `ThixGlideSetup.exe` aus den [Releases](https://github.com/Real-TTX/ThixGlide/releases) – oder über den **ThixLauncher**.
+- **macOS:** `ThixGlide-macOS-arm64.dmg` (Apple Silicon) bzw. `-x64.dmg` (Intel), ThixGlide nach „Programme“ ziehen. Ohne Developer-ID-Signatur
+  fragt Gatekeeper einmal (Rechtsklick › Öffnen). ThixGlide braucht die Erlaubnis **„Bedienungshilfen“** (Systemeinstellungen › Datenschutz &
+  Sicherheit), um Maus und Tastatur zu lesen und zu steuern – Einstellungen › Teilen › „Erlauben …“ führt hin.
+
+ThixGlide muss auf **jedem** Computer laufen. Die Firewall muss **TCP 24860** (Verbindungen) und **UDP 24861** (Suche im Netzwerk) durchlassen;
+der Port ist einstellbar.
+
+## So geht's
+
+1. ThixGlide auf beiden Computern installieren.
+2. Auf dem Notebook: **Übersicht › Kopplungscode anzeigen**.
+3. Auf dem Desktop-PC: **Computer koppeln …** – die Adresse des Notebooks (oder unter „Im Netzwerk gefunden“ auf „Koppeln …“) und den Code.
+4. In der **Anordnung** das Notebook dorthin ziehen, wo es auf dem Tisch steht.
+5. Mit dem Zeiger über den Rand fahren.
+
+Ohne Code fragt der andere Computer einmal nach („Erlauben“) – vergleiche dabei den sechsstelligen Code auf beiden Bildschirmen.
+
+## Grenzen
+
+- Windows lässt keine Eingaben in Fenster, die als Administrator laufen (UIPI), und nicht auf den sicheren Desktop (Anmeldung, UAC-Abfrage,
+  Strg+Alt+Entf) – dort bleibt die Maus des Computers selbst zuständig.
+- macOS: ohne „Bedienungshilfen“ gleitet nichts; nach einem Update ohne Developer-ID-Signatur fragt macOS die Erlaubnis womöglich neu ab.
+- Die Zwischenablage nimmt Text mit, keine Bilder oder Dateien.
+
+## Entwickeln
+
+Siehe [CLAUDE.md](CLAUDE.md): Aufbau, Build, Tests, Snapshots, Versionen und CI.
+
+```
+dotnet build ThixGlide.slnx
+dotnet test tests/ThixGlide.Tests
+dotnet run --project src/ThixGlide
+```

@@ -1,0 +1,153 @@
+# CLAUDE.md
+
+Guidance for working in this repository. Keep it in sync with the code: update it whenever architecture, interfaces or conventions change.
+
+## What ThixGlide is
+
+**One mouse and keyboard for several computers** (a software KVM like Synergy / Mouse without Borders) for Windows and macOS: a desktop app
+with a window and a tray / menu bar icon that runs on every computer. Move the pointer past an edge of the screen and mouse, keyboard, wheel and
+the text of the clipboard work on the computer next to it in the **arrangement** (a grid of computers: `Column` / `Row`; the neighbour of an
+edge is the computer in the next column / row). Ctrl+Alt+Esc brings them back. Computers **pair once** – by a **request** (typed IP address;
+the other computer asks its person, both show the same six-digit comparison code) or by the **pairing code** the other computer shows (six
+digits, five minutes, used once, five wrong tries end it). **ThixCloud** (MatCloud, sibling repository `../MatCloud`, app id `glide`, contract
+1.20.0, the **general sync**) keeps the computers (name, addresses, port, public key + fingerprint, place, options) and the pairings the same on
+every computer of the account: a computer allowed once is never asked again by any of them. Private keys never leave a computer. UI language
+German; code, comments and identifiers English.
+
+Stack: **.NET 10**, C#. Desktop: **Avalonia 11.3** with **MatDesktop** (the desktop toolkit of MatDesign: Fluent in the colours of the tokens,
+title bar, menu, tray, setup window), SQLite (Microsoft.Data.Sqlite). The app follows MatDesign's rules DESK, TRAY and SETUP. The scaffolding
+(setup, updates, autostart, tray, self test, snapshots, CI) comes from ThixBar / ThixFlash.
+
+## How it works
+
+- **Protocol** (`Network/GlideProtocol`, `GlideConnection`): TCP 24860 (UDP 24861 announces computers, `DiscoveryService`). Both send a `Hello`
+  in the clear (id, name, system, the public key of the installation, a fresh ECDH P-256 key, nonce), derive two AES-256-GCM keys (HKDF salted
+  with the transcript = SHA-256 of both hellos), then every frame is encrypted with a counter nonce (`FrameStream`). Both send a `Proof`: an
+  ECDSA signature of the transcript (no man in the middle can swap the ECDH keys) and – with a typed pairing code – an HMAC of the transcript with
+  the code; the called computer sends its code proof only after the caller proved the code. The called computer answers a `Verdict` (Accepted,
+  Waiting → the person's answer, Refused). Then `GlideMessage`s (binary, a move is 9 bytes): Enter / Leave (edge + fraction), Move (dx, dy),
+  Button, Wheel (120 = a notch), Key (HID usage), Clipboard (UTF-8), Release, Ping / Pong (3 s; 10 s silence ends a link), Bye. `GlideLink`
+  queues outgoing messages (the input hooks never wait for the network).
+- **Who may connect** (`PairingService.Decide`, the permission check in the business layer): sharing off → Refused; a code proof → right code
+  pairs (`PairingMethod.Code`), wrong counts; paired (a synced `Pairing` of the two fingerprints, or `AppSettings.TrustedComputers` kept without
+  the cloud) → Accepted; requests off or configuration locked → Refused; else a `PairingRequest` (event → `PairingRequestDialog`, also with the
+  window closed) → Approve pairs (`PairingMethod.Request`), Refuse / 3 minutes → Refused. A caller trusts the called computer after a proven code,
+  an allowed request, or when it already trusted it; the call loop only calls computers this computer trusts and drops a link whose computer was
+  removed, switched off or unpaired.
+- **The engine** (`Business/GlideEngine`, static): listener, call loop (every 3 s the enabled, trusted computers without a link: the address seen
+  in the network first, then those of the record; back-off up to 60 s), duplicates (both called at once: the link made by the smaller id stays),
+  the state `GlideMode` Local / Sending / Receiving. **Here → there:** the input layer reports local moves; at an edge of the whole desktop
+  (`ScreenLayout.EdgeAt`, corners and delay from the settings) with a connected neighbour → capture on, Enter(opposite edge, fraction) and the
+  clipboard to it, then every captured event (Ctrl ↔ Cmd swapped when that computer wants it). **There:** Enter places the pointer
+  (`ScreenLayout.EntryPoint`), moves go through `ScreenLayout.Move`; past an edge with a neighbour it sends Leave once; the computer with the
+  mouse decides: home (Release, capture off, pointer at the entry point) or on to the neighbour of that computer (Release to the old one, Enter
+  to the new one). Release lets go of every key and sends the clipboard back. A link that ends while active brings the mouse home / lets go.
+- **Input** (`Input/`): `IInputPlatform` – `WindowsInput` (WH_MOUSE_LL / WH_KEYBOARD_LL on a thread with a message loop; while capturing every
+  event is swallowed and moves are the distance from the parking point in the middle of the first screen; the pointer hidden by empty system
+  cursors, restored with SPI_SETCURSORS; SendInput with a mark in dwExtraInfo, absolute moves on the virtual desktop, scan codes), `MacInput`
+  (a CGEventTap of the session on a CFRunLoop thread, CGAssociateMouseAndMouseCursorPosition while capturing, CGEventPost with drag events, click
+  counts, modifier flags, scroll lines; needs "Bedienungshilfen", `RequestPermission` asks; never run here), `NullInput` (tests: records what it
+  would type). `KeyMap`: one table of HID usages ↔ Windows scan codes (E0) ↔ macOS key codes; the place on the keyboard travels.
+- **The arrangement** (`Arrangement`, pure): `NeighborOf`, `EdgeBetween`, `FreePlace` (right, left, below, above, ring by ring).
+  `ComputerService.EnsureOwnRecord` keeps this computer's record (name, system, IPv4 addresses + machine name, port, key); `RecordPeer` adopts a
+  computer met in a handshake (a computer added by its address takes the id of its installation; a new key ends the old pairing); `Move` swaps
+  with a computer on the target place; `ResolveOwnPlace` (after the cloud brought computers): two on one place → the younger record moves.
+  Another device's copy of this computer's record only brings place and options (`MergeOwnRecord`).
+
+## Build / run / test
+
+- `dotnet build ThixGlide.slnx` – expected: 0 warnings, 0 errors. On Windows the projects target `net10.0-windows10.0.19041.0`, elsewhere
+  `net10.0` (`DesktopTargetFramework` in `Directory.Build.props`).
+- `dotnet test tests/ThixGlide.Tests` – never the real mouse, keyboard, network of others, settings or Keychain: `TestData` gives every test its
+  own data folder (its own computer and key), a token store in memory, `NullInput` as input layer, fixed local addresses. `CoreTests` (key map,
+  edges, arrangement, computers and their rules, messages, handshakes over real TCP on loopback – encrypted, refused, code (five tries), request
+  (comparison code, allowed, refused, requests off, sharing off) –, pairings, **the engine against a second computer over TCP** (the test is the
+  "Mac" with its own key: glide over the edge, swap Ctrl/Cmd, Leave home, receive, clipboard both ways, Leave past an edge, Ctrl+Alt+Esc, a
+  switched-off computer dropped), settings, policies, discovery), `SyncTests` (two computers against `FakeCloud`: the arrangement, a pairing
+  trusted everywhere, removed everywhere with its local trust, records as JSON, never a private key), `UiTests` (overview and dragging, a
+  computer added / edited with errors at fields, pairings, the dialogs, the settings of sharing, every page light/dark with the keys, snapshot,
+  word mark, version, tray, colours, the copies) and `PlatformTests` (setup, autostart, updates). `THIXGLIDE_SCREENSHOTS=<folder>` keeps screenshots.
+- **Snapshots:** `dotnet run --project src/ThixGlide -- --snapshot docs/images` draws every window headless (light, dark, 1x) with `SampleData`
+  (ANNA-PC in the middle, MacBook Air right – paired by request, connected, the mouse there –, Surface left – paired by code –, Wohnzimmer-PC
+  above – switched off, not paired –, Büro-Laptop in the network and as a request) and the engine status pinned (`GlideEngine.StatusForSnapshots`):
+  `setup-*`, `main-{overview,computers,computer,computer-security,pairings,pairing,settings,sharing,cloud,cloud-code,about,folded}`,
+  `dialog-{pair,pair-waiting,code,request}`, `toast`, `tray-icon-{windows,macos}`. A new page: add it to `Snapshot.cs` – and look at the pictures.
+- `ThixGlide.exe --self-test <report>` checks the published (trimmed) program: JSON, SQLite, the key and its signature, a whole handshake and
+  messages over TCP to itself, key map and edges, the input layer (screens, hooks installed and removed), install options, token store, COM
+  shortcut, every window. CI runs it.
+- **The MatCloud contract** (`src/ThixGlide.Core/MatCloud/`) is a COPY: never edit it here. Change it in MatCloud and copy it again with
+  `node ../MatCloud/tools/contract-copy.js src/ThixGlide.Core`; `UiTests.The_copy_of_the_MatCloud_contract_is_unchanged` holds it. ThixGlide was
+  registered with contract 1.20.0 (app id `glide`).
+- **MatDesktop** (`src/ThixGlide/MatDesktop/`) is a COPY from MatDesign (0.3.2): never edit it here; `UiTests.The_copy_of_MatDesktop_is_unchanged`.
+- Icons: `cd tools && npm install && node render-icons.js` renders `branding/*.svg` into `branding/png` and `src/ThixGlide/Assets`
+  (see branding/README.md). The logo is also in MatCloud (`src/MatCloud/wwwroot/img/apps/thixglide*`).
+- `THIXGLIDE_DATA_DIR=<folder>` runs an own instance with its own data (its own key: another computer). Two instances on one machine need two ports.
+- `scripts/package-macos.sh` builds `ThixGlide.app` (Dock icon, usage descriptions, ad-hoc signature), the update zip and the dmg.
+- macOS cannot be run here: `docs/MACOS-CHECKS.md` lists what the owner checks on a Mac.
+
+## Map
+
+```
+src/ThixGlide.Core       (no UI) models, business layer (static classes), network, input, infrastructure
+  MatCloud/              COPY of MatCloud's contract 1.20.0 (CloudApps.Glide, the general sync SyncContract, MatCloudClient, sign-in DTOs, CloudHandoff)
+  Models/                GlideEntity (+ Computer, ComputerInput, Pairing, PairingMethod, ComputerPlatform, ScreenEdge, SyncState), AppSettings (+ CloudSettings:
+                         ComputerId, ComputerName, sharing, port, discovery, delay, corners, hide pointer, requests, TrustedComputers, secrets), BusinessException
+  Business/              GlideEngine (connections, state, input), ComputerService (+ Arrangement), PairingService (decide, code, requests, trust, unpair),
+                         DeviceIdentity (ECDSA P-256 of the installation, fingerprint, sign / verify; the private key in SecretService), GlideSyncItems,
+                         SyncService, SettingsService, SecretService, AccessPolicy (LockConfiguration, DisableCloud, DisableUpdates, DisableNetwork),
+                         SampleData, DataEvents, AutostartService, InstallService, InstallerOptions, UpdateService, MacAppBundle
+  Network/               GlideProtocol (Hello, Proof, Verdict, GlideMessage, transcript, keys, codes), GlideConnection (FrameStream, GlideHandshake, GlideLink,
+                         PeerInfo, IncomingCaller, CallerDecision), DiscoveryService (UDP announcements)
+  Input/                 IInputPlatform + IInputSink + NullInput + InputPlatforms, WindowsInput, MacInput, KeyMap, ScreenLayout (+ ScreenRect, EdgeCrossing)
+  Infrastructure/        GlideStore (SQLite glide.db: Computer, Pairing), SettingsStore, TokenStore (DPAPI / Keychain), CloudClient, HttpClients, ProcessRunner,
+                         AppPaths, AppInfo, AppClock, Log, ProblemReports
+  Platform/              FileSystemActions, WindowActivation, Windows/ShellLink, Mac/ObjC
+src/ThixGlide            (Avalonia app)
+  App / Program          start-up, setup mode, single instance, tray, sync, the engine (restart when sharing / port / discovery / pointer / name change),
+                         requests as dialogs, notifications when a computer comes or goes, AvaloniaClipboard (IClipboardBridge)
+  MainWindow             MatTitleBar (in the middle where the mouse is: "Maus bei … – zurückholen" / "Teilen aus – einschalten"), MatNav: Übersicht, Computer,
+                         Kopplungen; foot: cloud state, version = About; IGlidePage.Refresh (F5); Ctrl/Cmd+1…3, +N pair, +, settings, +B fold
+  Pages/                 OverviewPage (tiles, ArrangementView, found in the network, actions), ComputersPage (+ ComputerForm: Allgemein | Verbindung |
+                         Optionen | Sicherheit), PairingsPage (+ PairingDetails), SettingsPage (Allgemein | Teilen | Cloud | Updates | Erweitert), AboutPage
+  Controls/              ArrangementView (ONE code base: tiles, free places, bridges, drag and drop), ListToolbar, DataTable (+ Pager), PageLayout + FormFields,
+                         ActionBar, IconLabel, InfoBar, FormErrors, StatTile, TilePanel, ChartPaint, DataColors
+  Dialogs/               PairingDialogs (GlideDialog, PairDialog, PairingCodeDialog, PairingRequestDialog), ConfirmDialog, ProblemReportDialog
+  Tray/ Setup/           TrayIcon (connected computers, Maus zurückholen, Computer koppeln …, Kopplungscode anzeigen …, Teilen aus/ein), ThixGlideSetup
+  Texts                  the German words of the model values
+tests/ThixGlide.Tests    CoreTests, SyncTests, UiTests, PlatformTests; TestData, FakeCloud = MatCloud's general sync in memory
+```
+
+## Conventions
+
+- **Microsoft C# coding conventions**, file-scoped namespaces, `_camelCase` fields, human-readable names, early returns, little nesting.
+- **Business layer = static classes.** UI never touches GlideStore, a socket, a hook, files or the registry; validation **and permission checks**
+  (AccessPolicy, PairingService.Decide) live in the business layer. Errors are `BusinessException(message, field)`; forms show them at the
+  `MatFormField` whose `FormErrors.Field` is that field (`PageLayout.ShowError` also switches to its tab). Network errors are
+  `GlideConnectionException` (German message; `IsRefused` = the other side said no).
+- **Never log or sync a private key, a pairing code or the clipboard.** The private key lives in SecretService (DPAPI / Keychain).
+- **Input hooks are fast:** a hook callback never waits for the network or the UI (links queue; the engine reads cached computers/settings).
+- **Relational rules** (SQLite): PascalCase tables/columns, key `Id` (64 bit), `CreateDate`, `CreateUserId`, `UpdateDate`, `UpdateUserId`,
+  `UpdateState` (0 deleted, 1 created, 2 updated); `SyncId` is the GUID in the cloud; tombstones until the cloud has them.
+- **Sync rules:** general sync of MatCloud, app `glide`; collections `computers` (first) and `pairings`; last writer wins by UpdatedAt; deletes
+  leave a tombstone. What a computer trusts without the cloud (`TrustedComputers`) stays on it; a pairing removed in the cloud ends it too.
+- **UI rules:** toolbar above lists (search, filter, sort) – `ListToolbar`; tables with `DataTable`; actions below, left-aligned, positive to
+  negative, delete with a gap (`PageLayout.Delete()`); a list page and one create/update page with delete (a pairing: its details page); tabs for
+  areas of one item; hide what does not apply (this computer has no addresses to type and no pairing; a new computer no security tab; the
+  permission row only on macOS; hiding the pointer only on Windows); cards keep their distance; About from the version bottom left; no command
+  palette. **Colours only from MatDesktop's theme** (`Mat.*` resources, `Themed(...)`); the one value ThixGlide gives is its accent `#1418F0`.
+  `UiTests.No_window_writes_a_colour_of_its_own` holds it. Several instances of a page must work.
+- **Platforms:** one code base; differences behind `OperatingSystem.IsWindows()/IsMacOS()`. macOS cannot be checked from Windows: CI builds and
+  tests it, the owner tries it on a Mac (docs/MACOS-CHECKS.md).
+- Edit text files with the editor tools (UTF-8): Windows PowerShell 5.1 `Get-Content`/`Set-Content` double-encode umlauts.
+
+## Versioning, branches, CI
+
+- `Directory.Build.props` holds major/minor. CI sets `Channel`, `BuildNumber` (GitHub run number), `BuildDate`: release
+  `0.1.42-20261205` (main), nightly `nightly-43-20261205` (dev), local `local-20261205` (everything else).
+- Branches: `main` = release, `dev` = nightly. **Commits are authored by Matthias Schmoldt only – no co-author trailers, no other
+  names, no "generated with" lines.**
+- `.github/workflows/desktop.yml`: Windows (test, publish win-x64 single file = `ThixGlideSetup.exe`, self test), macOS (test, publish
+  osx-arm64 + osx-x64, `package-macos.sh` → dmg/zip), publish (manifest `thixglide-update.json` with `installer`, rolling releases
+  `release-channel` / `nightly-channel`, versioned release `v<version>` on main). GitHub Actions must be enabled for the repository
+  (Settings › Actions › General) before the first push builds anything; `gh workflow run desktop.yml --ref dev` works before that.
+- MatCloud knows the app id `glide` since contract 1.20.0.
