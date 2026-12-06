@@ -4,7 +4,8 @@
 #
 #   scripts/package-macos.sh <publish folder> <rid: osx-arm64|osx-x64> <version> <build number> <output folder>
 #
-# Runs on macOS (iconutil, codesign, ditto, hdiutil). The app has a window and a Dock icon and keeps a menu bar icon.
+# Runs on macOS (iconutil, codesign, ditto, hdiutil). The app has a window and a menu bar icon; whether it shows in the Dock is not
+# in Info.plist: "Anwendung ins Tray minimieren" decides at run time (TrayBehavior).
 # Without an Apple Developer ID the app is signed ad hoc (needed on Apple Silicon); Gatekeeper then asks once
 # (right click > Öffnen, or System Settings > Privacy & Security). Reading and typing mouse and keyboard needs the permission
 # "Bedienungshilfen" (Accessibility), which the person grants once; the usage descriptions say why it talks to the local network.
