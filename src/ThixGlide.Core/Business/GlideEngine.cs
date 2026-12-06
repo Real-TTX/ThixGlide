@@ -554,6 +554,13 @@ public static class GlideEngine
             existing.Close("Doppelte Verbindung");
         }
 
+        // the computers first (the record of this one is new or changed), then the link: a glide at that moment finds both
+        var all = ComputerService.List();
+        lock (Gate)
+        {
+            _computers = all;
+        }
+
         link.MessageReceived += OnMessage;
         link.Closed += OnLinkClosed;
         Links[id] = link;
