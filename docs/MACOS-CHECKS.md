@@ -14,6 +14,9 @@ mit echter Maus. Bitte auf einem Mac prüfen:
 5. **Zurück:** über den Rand zurück und mit Strg+Alt+Esc (am Mac: Ctrl+Option+Esc).
 6. **Zwischenablage:** Text am PC kopieren, hinübergleiten, am Mac einfügen – und umgekehrt.
 7. **Menüleiste:** das Symbol (Vorlage, hell/dunkel), das Menü (verbundene Computer, Maus zurückholen, Koppeln, Teilen aus/ein).
+   **Anwendung ins Tray minimieren** an: im Dock nur, solange das Fenster offen ist; Cmd+W / der rote Knopf legt es weg, ThixGlide bleibt
+   in der Menüleiste. Aus (Einstellungen › Allgemein): kein Symbol in der Menüleiste, Schließen beendet ThixGlide, ein normales Programm
+   im Dock (auch beim nächsten Start).
 8. **Nach einem Update:** fragt macOS die Bedienungshilfen neu ab (Ad-hoc-Signatur), bitte notieren.
 
 Auffälligkeiten mit den Protokollen (Einstellungen › Erweitert › Protokolle) melden.

@@ -65,6 +65,13 @@ public sealed record AppSettings
     /// <summary>Full auto update: install new versions without asking (on by default, the setup offers it).</summary>
     public bool InstallUpdatesAutomatically { get; init; } = true;
 
+    /// <summary>
+    /// "Anwendung ins Tray minimieren" (installer.json, Einstellungen › Allgemein): on, the icon in the tray (macOS: the menu bar, in the Dock
+    /// only while the window is open) and closing the window only hides it; off, no tray icon, closing the window ends ThixGlide and a start
+    /// in the background shows the window. On by default: mouse and keyboard glide only while ThixGlide runs – closing the window must not end that.
+    /// </summary>
+    public bool MinimizeToTray { get; init; } = true;
+
     // ---- Remembered -----------------------------------------------------------------------------------------------
 
     /// <summary>Size of the main window (device-independent pixels).</summary>

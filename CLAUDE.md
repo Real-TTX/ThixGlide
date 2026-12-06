@@ -104,7 +104,8 @@ title bar, menu, tray, setup window), SQLite (Microsoft.Data.Sqlite). The app fo
 - Icons: `cd tools && npm install && node render-icons.js` renders `branding/*.svg` into `branding/png` and `src/ThixGlide/Assets`
   (see branding/README.md). The logo is also in MatCloud (`src/MatCloud/wwwroot/img/apps/thixglide*`).
 - `THIXGLIDE_DATA_DIR=<folder>` runs an own instance with its own data (its own key: another computer). Two instances on one machine need two ports.
-- `scripts/package-macos.sh` builds `ThixGlide.app` (Dock icon, usage descriptions, ad-hoc signature), the update zip and the dmg.
+- `scripts/package-macos.sh` builds `ThixGlide.app` (Dock icon, usage descriptions, ad-hoc signature), the update zip and the dmg. Whether the
+  app shows in the Dock is not in Info.plist: "Anwendung ins Tray minimieren" decides at run time (`TrayBehavior`).
 - macOS cannot be run here: `docs/MACOS-CHECKS.md` lists what the owner checks on a Mac.
 
 ## Map
@@ -127,8 +128,14 @@ src/ThixGlide.Core       (no UI) models, business layer (static classes), networ
 src/ThixGlide            (Avalonia app)
   App / Program          start-up, setup mode, single instance, tray, sync, the engine (restart when sharing / port / discovery / pointer / name change),
                          requests as dialogs, notifications when a computer comes or goes, AvaloniaClipboard (IClipboardBridge)
+  TrayBehavior           "Anwendung ins Tray minimieren" (AppSettings.MinimizeToTray, installer.json `minimizeToTray` – on by default –,
+                         `--minimize-to-tray=yes|no`, Einstellungen › Allgemein): on – the tray icon, the X hides the window, a start in the
+                         background stays hidden, macOS: in the Dock only while the window is open (NSApplication activation policy, objc) –; off –
+                         no tray icon, closing ends ThixGlide (MainWindow.ExitRequested → App.ExitApplication), every start shows the window, an
+                         ordinary Dock app; ApplyTrayIcon on SettingsService.Changed. The same option in every Thix app (ThixLauncher asks it).
   MainWindow             MatTitleBar (in the middle where the mouse is: "Maus bei … – zurückholen" / "Teilen aus – einschalten"), MatNav: Übersicht, Computer,
-                         Kopplungen; foot: cloud state, version = About; IGlidePage.Refresh (F5); Ctrl/Cmd+1…3, +N pair, +, settings, +B fold
+                         Kopplungen; foot: cloud state, version = About; IGlidePage.Refresh (F5); Ctrl/Cmd+1…3, +N pair, +, settings, +B fold;
+                         closing goes through CloseToTrayOrExit (hide into the tray, or ExitRequested with "Anwendung ins Tray minimieren" off)
   Pages/                 OverviewPage (tiles, ArrangementView, found in the network, actions), ComputersPage (+ ComputerForm: Allgemein | Verbindung |
                          Optionen | Sicherheit), PairingsPage (+ PairingDetails), SettingsPage (Allgemein | Teilen | Cloud | Updates | Erweitert), AboutPage
   Controls/              ArrangementView (ONE code base: tiles, free places, bridges, drag and drop), ListToolbar, DataTable (+ Pager), PageLayout + FormFields,

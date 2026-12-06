@@ -19,6 +19,10 @@
               <mat:MatSettingRow Title="Bei der Anmeldung starten" Description="ThixGlide startet unsichtbar im Infobereich / in der Menüleiste – die Maus gleitet gleich nach der Anmeldung.">
                 <ToggleSwitch x:Name="AutostartSwitch" OnContent="" OffContent="" AutomationProperties.Name="Bei der Anmeldung starten" />
               </mat:MatSettingRow>
+              <!-- "Anwendung ins Tray minimieren" (TrayBehavior: its description says what it does on this system) -->
+              <mat:MatSettingRow x:Name="TrayRow" Title="Anwendung ins Tray minimieren">
+                <ToggleSwitch x:Name="TraySwitch" OnContent="" OffContent="" AutomationProperties.Name="Anwendung ins Tray minimieren" />
+              </mat:MatSettingRow>
               <mat:MatSettingRow Title="Name dieses Computers" Description="So sehen ihn die anderen Computer. Leer: der Name im Netzwerk.">
                 <TextBox x:Name="ComputerNameBox" MinWidth="220" AutomationProperties.Name="Name dieses Computers" />
               </mat:MatSettingRow>

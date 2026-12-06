@@ -26,7 +26,9 @@ Zwischenablage. Zurück geht es genauso, oder jederzeit mit **Strg+Alt+Esc**.
   **AES-256-GCM** verschlüsselt, beide Seiten beweisen mit einer Signatur, dass sie der gekoppelte Computer sind. Administratoren können per
   Richtlinie sperren (Einstellungen, Cloud, Updates, Netzwerk).
 - **Läuft im Hintergrund:** startet bei der Anmeldung, lebt im Infobereich / in der Menüleiste, aktualisiert sich selbst (auf Wunsch
-  vollautomatisch).
+  vollautomatisch). **Anwendung ins Tray minimieren** (Einstellungen › Allgemein, auch beim Installieren gefragt, an als Standard): an –
+  Schließen legt das Fenster weg, die Maus gleitet weiter; auf dem Mac steht ThixGlide nur bei offenem Fenster im Dock, sonst nur in der
+  Menüleiste. Aus – kein Symbol im Infobereich, Schließen beendet ThixGlide, auf dem Mac ein normales Programm im Dock.
 
 ![Die Anordnung: der Mauszeiger ist gerade auf dem MacBook](docs/images/main-overview-light.png)
 
