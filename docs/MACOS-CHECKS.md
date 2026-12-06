@@ -30,6 +30,9 @@ mit echter Maus. Bitte auf einem Mac prüfen:
    drüben losgelassene Taste los, sobald die Maus zurückkommt (auch Shift/Option/Command): besonders prüfen – am Mac Control halten, zum PC
    gleiten, Control drüben loslassen, mit der PC-Maus zurückgeben oder über „Maus zurückholen“ heimholen, dann klicken (normaler Klick?).
 7. **Menüleiste:** das Symbol (Vorlage, hell/dunkel), das Menü (verbundene Computer, Maus zurückholen, Koppeln, Teilen aus/ein).
+   **Anwendung ins Tray minimieren** an: im Dock nur, solange das Fenster offen ist; Cmd+W / der rote Knopf legt es weg, ThixGlide bleibt
+   in der Menüleiste. Aus (Einstellungen › Allgemein): kein Symbol in der Menüleiste, Schließen beendet ThixGlide, ein normales Programm
+   im Dock (auch beim nächsten Start).
 8. **Nach einem Update:** fragt macOS die Bedienungshilfen neu ab (Ad-hoc-Signatur), bitte notieren.
 
 Auffälligkeiten mit den Protokollen (Einstellungen › Erweitert › Protokolle) melden.
