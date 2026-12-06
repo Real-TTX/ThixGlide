@@ -61,8 +61,12 @@ title bar, menu, tray, setup window), SQLite (Microsoft.Data.Sqlite). The app fo
   hears it first. `ComputerService.ApplyArrangement`: newer than the own → every computer both know goes to its place there, one only this
   computer knows keeps its place unless it is taken (then `FreePlace`); never arranged by hand → nothing travels. Forwarded to the other links.
 - **Input** (`Input/`): `IInputPlatform` – `WindowsInput` (WH_MOUSE_LL / WH_KEYBOARD_LL on a thread with a message loop; while capturing every
-  event is swallowed and moves are the distance from the parking point in the middle of the first screen; the pointer hidden by empty system
-  cursors, restored with SPI_SETCURSORS; SendInput with a mark in dwExtraInfo, absolute moves on the virtual desktop, scan codes), `MacInput`
+  event is swallowed – **also the move that began the capture**: passed on, Windows put the pointer back at the edge over the parking point, and
+  every move was the distance from there, ~970 px –, the pointer waits at the parking point in the middle of the first screen and a move is the
+  hook point minus GetCursorPos (a pointer not at the parking point is parked again, logged once); a hook callback over 100 ms is logged; the
+  pointer hidden by empty system cursors, restored with SPI_SETCURSORS; SendInput with a mark in dwExtraInfo, absolute moves on the virtual
+  desktop, scan codes; in a remote desktop session (SM_REMOTESESSION) `Problem` = `RemoteSessionProblem` although the hooks run: the RDP client
+  draws that session's pointer at its own mouse and reports that mouse back – a glide there is invisible and given back at once), `MacInput`
   (a CGEventTap of the session on a CFRunLoop thread, CGAssociateMouseAndMouseCursorPosition while capturing, CGEventPost with drag events, click
   counts, modifier flags, scroll lines; needs "Bedienungshilfen", `RequestPermission` asks; never run here), `NullInput` (tests: records what it
   would type). `KeyMap`: one table of HID usages ↔ Windows scan codes (E0) ↔ macOS key codes; the place on the keyboard travels.

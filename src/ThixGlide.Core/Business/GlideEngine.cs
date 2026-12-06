@@ -183,10 +183,9 @@ public static class GlideEngine
 
         _input = InputPlatforms.Create();
         _input.HidePointerWhileCapturing = settings.HidePointerWhileAway;
-        if (!_input.Start(new Sink()))
-        {
-            problem = _input.Problem;
-        }
+        // a problem of the input even when it started (a remote desktop session: nobody sees the pointer)
+        _input.Start(new Sink());
+        problem = _input.Problem ?? problem;
 
         if (settings.IsDiscoveryEnabled && !AccessPolicy.IsNetworkDisabled)
         {
@@ -211,6 +210,7 @@ public static class GlideEngine
             _running = false;
             _mode = GlideMode.Local;
             _active = null;
+            _problem = null;
         }
 
         stop?.Cancel();
@@ -747,7 +747,7 @@ public static class GlideEngine
         }
 
         Log.Info($"Mouse from {link.Peer.Name}: in through the {edge.ToString().ToLowerInvariant()} edge at {fraction:0.00} → " +
-                 $"{entry.X},{entry.Y} (desktop {Describe(screens)}{(input.Problem is { } problem ? $"; cannot type: {problem}" : "")})");
+                 $"{entry.X},{entry.Y} (desktop {Describe(screens)}{(input.Problem is { } problem ? $"; problem: {problem}" : "")})");
         Raise();
     }
 
@@ -936,7 +936,7 @@ public static class GlideEngine
 
             if (giveBack)
             {
-                GiveBack(screens);
+                GiveBack(screens, $"{dx},{dy} to {x},{y}");
             }
 
             return;
@@ -989,8 +989,11 @@ public static class GlideEngine
         SendTo(neighbor, link, ScreenLayout.Opposite(crossing.Edge), crossing.Fraction);
     }
 
-    /// <summary>The mouse of another computer is here, and the mouse or touchpad of this one moved on: that mouse goes home (Release to it).</summary>
-    private static void GiveBack(ScreenLayout screens)
+    /// <summary>
+    /// The mouse of another computer is here, and the mouse or touchpad of this one moved on: that mouse goes home (Release to it).
+    /// <paramref name="lastMove"/> is the move here that made it, for the log.
+    /// </summary>
+    private static void GiveBack(ScreenLayout screens, string lastMove)
     {
         Guid? from;
         lock (Gate)
@@ -1009,7 +1012,7 @@ public static class GlideEngine
         _input?.ReleaseAll();
         if (from is { } id && Links.TryGetValue(id, out var link))
         {
-            Log.Info($"The mouse here moved: {link.Peer.Name} gets its mouse back");
+            Log.Info($"The mouse here moved (last {lastMove}): {link.Peer.Name} gets its mouse back");
             link.Send(GlideMessage.Simple(MessageKind.Release));
             _ = SendClipboardAsync(link);
         }
@@ -1027,12 +1030,16 @@ public static class GlideEngine
             ModifiersDown.Clear();
         }
 
+        var parked = "";
         if (_input is { } input && !input.IsCapturing)
         {
             input.IsCapturing = true;
+            var (x, y) = input.PointerPosition;
+            var (parkX, parkY) = input.Screens.ParkingPoint;
+            parked = $" (this pointer at {x},{y}, parking point {parkX},{parkY})";
         }
 
-        Log.Info($"Mouse → {target.Name}: in through its {entryEdge.ToString().ToLowerInvariant()} edge at {fraction:0.00}");
+        Log.Info($"Mouse → {target.Name}: in through its {entryEdge.ToString().ToLowerInvariant()} edge at {fraction:0.00}{parked}");
         link.Send(GlideMessage.Enter(entryEdge, fraction));
         _ = SendClipboardAsync(link);
         Raise();

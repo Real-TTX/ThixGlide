@@ -77,6 +77,8 @@ Ohne Code fragt der andere Computer einmal nach („Erlauben“) – vergleiche 
 
 - Windows lässt keine Eingaben in Fenster, die als Administrator laufen (UIPI), und nicht auf den sicheren Desktop (Anmeldung, UAC-Abfrage,
   Strg+Alt+Entf) – dort bleibt die Maus des Computers selbst zuständig.
+- Nicht in einer Remotedesktop-Sitzung (RDP): Deren Zeiger zeichnet das Remotedesktop-Programm an seiner eigenen Maus – die Maus eines anderen
+  Computers ist dort nicht zu sehen und geht sofort zurück. ThixGlide läuft in der Sitzung am Bildschirm des Computers und sagt es, wenn nicht.
 - macOS: ohne „Bedienungshilfen“ gleitet nichts; nach einem Update ohne Developer-ID-Signatur fragt macOS die Erlaubnis womöglich neu ab.
 - Die Zwischenablage nimmt Text mit, keine Bilder oder Dateien.
 

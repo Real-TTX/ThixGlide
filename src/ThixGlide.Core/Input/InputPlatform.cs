@@ -43,10 +43,13 @@ public interface IInputSink
 /// </summary>
 public interface IInputPlatform : IDisposable
 {
-    /// <summary>Why this system cannot share now (null: it can), e.g. the permission of macOS is missing.</summary>
+    /// <summary>
+    /// Why this system cannot share now (null: it can), e.g. the permission of macOS is missing – or a remote desktop session of Windows: the
+    /// layer started, but nobody sees the pointer it moves.
+    /// </summary>
     string? Problem { get; }
 
-    /// <summary>Starts reading. Returns false when the system refused (see <see cref="Problem"/>).</summary>
+    /// <summary>Starts reading. Returns false when the system refused (see <see cref="Problem"/>; it may name a problem after a start, too).</summary>
     bool Start(IInputSink sink);
 
     void Stop();

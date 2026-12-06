@@ -526,6 +526,23 @@ public sealed class CoreTests : IDisposable
     }
 
     [Fact]
+    public void A_problem_of_an_input_layer_that_started_is_shown_a_remote_desktop_session()
+    {
+        SettingsService.Update(settings => settings with { Port = FreePort(), IsDiscoveryEnabled = false });
+        InputPlatforms.UseForTests(() => new StartedWithProblem("Remotedesktop-Sitzung"));
+        GlideEngine.Start();
+        try
+        {
+            Assert.True(GlideEngine.IsRunning);
+            Assert.Equal("Remotedesktop-Sitzung", GlideEngine.Status.Problem);
+        }
+        finally
+        {
+            GlideEngine.Stop();
+        }
+    }
+
+    [Fact]
     public async Task The_pointer_follows_the_moves_without_asking_the_system_and_every_edge_goes_to_the_computer_the_mouse_belongs_to()
     {
         // the case of a notebook left of a PC: the PC sends its mouse in through the right edge of this computer. Here the PC stands right
@@ -895,6 +912,16 @@ public sealed class CoreTests : IDisposable
         finally
         {
             listener.Stop();
+        }
+    }
+
+    /// <summary>An input layer whose hooks started but that names a problem (a remote desktop session of Windows).</summary>
+    private sealed class StartedWithProblem(string problem) : NullInput(problem), IInputPlatform
+    {
+        bool IInputPlatform.Start(IInputSink sink)
+        {
+            Start(sink);
+            return true;
         }
     }
 }

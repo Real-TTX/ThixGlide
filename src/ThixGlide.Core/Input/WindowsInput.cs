@@ -7,10 +7,11 @@ namespace ThixGlide.Core.Input;
 
 /// <summary>
 /// The input of Windows: low-level hooks for mouse and keyboard on a thread of their own (with its message loop), SendInput to type what another
-/// computer sends. While capturing, the hooks swallow every event and the pointer waits in the middle of the first screen (its moves are the
-/// distance from there), optionally invisible (the system cursors replaced by an empty one, restored from the user's scheme afterwards).
-/// Events ThixGlide typed itself carry a mark and pass. Limits of Windows: no input into windows of administrators (UIPI) unless ThixGlide runs
-/// elevated, none on the secure desktop (sign-in, UAC prompt, Ctrl+Alt+Del).
+/// computer sends. While capturing, the hooks swallow every event and the pointer waits in the middle of the first screen (a move is where the
+/// event goes minus where the pointer stands), optionally invisible (the system cursors replaced by an empty one, restored from the user's scheme
+/// afterwards). Events ThixGlide typed itself carry a mark and pass. Limits of Windows: no input into windows of administrators (UIPI) unless
+/// ThixGlide runs elevated, none on the secure desktop (sign-in, UAC prompt, Ctrl+Alt+Del), nothing visible in a remote desktop session (its
+/// pointer is drawn by the remote desktop client at that client's mouse – <see cref="RemoteSessionProblem"/>).
 /// </summary>
 [SupportedOSPlatform("windows")]
 public sealed class WindowsInput : IInputPlatform
@@ -19,6 +20,17 @@ public sealed class WindowsInput : IInputPlatform
     private static readonly IntPtr OwnMark = 0x74676C64;
 
     private static readonly uint[] SystemCursors = [32512, 32513, 32514, 32515, 32516, 32640, 32641, 32642, 32643, 32644, 32645, 32646, 32648, 32649, 32650, 32651];
+
+    /// <summary>
+    /// The problem of a remote desktop session (RDP): its pointer is drawn by the remote desktop client at that client's own mouse, and the client
+    /// reports that mouse back – the pointer a glide moves is not to be seen there, and the reported mouse gives it back at once.
+    /// </summary>
+    public const string RemoteSessionProblem =
+        "ThixGlide läuft in einer Remotedesktop-Sitzung – dort ist der Zeiger eines anderen Computers nicht zu sehen. " +
+        "Bitte am Bildschirm dieses Computers anmelden und ThixGlide dort starten.";
+
+    /// <summary>A hook callback that takes longer is in the log: Windows passes the event on after LowLevelHooksTimeout (and removes a slow hook).</summary>
+    private const long SlowHookMilliseconds = 100;
 
     private readonly object _gate = new();
     private readonly HashSet<ushort> _keysDown = [];
@@ -36,6 +48,8 @@ public sealed class WindowsInput : IInputPlatform
     private ScreenLayout? _screens;
     private long _screensRead;
     private bool _positionProblemLogged;
+    private bool _parkingMissLogged;
+    private long _slowHookLoggedAt = -60_000;
 
     public string? Problem { get; private set; }
 
@@ -54,6 +68,7 @@ public sealed class WindowsInput : IInputPlatform
             if (value)
             {
                 _parking = Screens.ParkingPoint;
+                _parkingMissLogged = false;
                 SetCursorPos(_parking.X, _parking.Y);
                 _capturing = true;
                 if (HidePointerWhileCapturing)
@@ -147,7 +162,16 @@ public sealed class WindowsInput : IInputPlatform
         _thread = new Thread(() => RunHooks(started)) { IsBackground = true, Name = "ThixGlide input hooks", Priority = ThreadPriority.Highest };
         _thread.Start();
         started.Wait(TimeSpan.FromSeconds(5));
-        return Problem is null;
+        var hooked = Problem is null;
+        if (hooked && GetSystemMetrics(SmRemoteSession) != 0)
+        {
+            // the hooks work, but nobody sees the pointer they move: said in the window and the tray
+            Problem = RemoteSessionProblem;
+            Log.Warning("Running in a remote desktop session (RDP): its pointer is drawn by the remote desktop client at that client's mouse, " +
+                        "and the client reports its mouse back – a mouse that glides here is not to be seen and is given back at once");
+        }
+
+        return hooked;
     }
 
     public void Stop()
@@ -326,6 +350,7 @@ public sealed class WindowsInput : IInputPlatform
         }
 
         var kind = (int)message;
+        var begun = Environment.TickCount64;
         try
         {
             if (!_capturing)
@@ -336,22 +361,19 @@ public sealed class WindowsInput : IInputPlatform
                     // yet, and the point is not held at the edge of the desktop – pushed past the left edge it says -4)
                     var (dx, dy) = GetCursorPos(out var now) ? (info.Point.X - now.X, info.Point.Y - now.Y) : (1, 0);
                     sink.OnLocalMove(info.Point.X, info.Point.Y, dx, dy);
+                    LogIfSlow(begun, "a move here");
                 }
 
-                return CallNextHookEx(IntPtr.Zero, code, message, data);
+                // the move that began the capture is swallowed as well: passed on, Windows put the pointer at its point – back at the edge, away
+                // from the parking point it had just been set to
+                return _capturing ? 1 : CallNextHookEx(IntPtr.Zero, code, message, data);
             }
 
             var wheel = (short)((info.MouseData >> 16) & 0xFFFF);
             switch (kind)
             {
                 case 0x0200:
-                    var dx = info.Point.X - _parking.X;
-                    var dy = info.Point.Y - _parking.Y;
-                    if (dx != 0 || dy != 0)
-                    {
-                        sink.OnCapturedMove(dx, dy);
-                    }
-
+                    OnCapturedMove(sink, info.Point);
                     break;
                 case 0x0201 or 0x0202:
                     sink.OnCapturedButton(PointerButton.Left, kind == 0x0201);
@@ -379,6 +401,49 @@ public sealed class WindowsInput : IInputPlatform
         }
 
         return _capturing ? 1 : CallNextHookEx(IntPtr.Zero, code, message, data);
+    }
+
+    /// <summary>
+    /// A move while capturing: where the event goes minus where the pointer stands – the same measurement as a move here, not minus the parking
+    /// point: the pointer is not always there (a move Windows passed on while the capture began put it back at the edge), and then every move was
+    /// the whole distance from the parking point (970 px each time: the pointer on the other computer raced to its far edge). A pointer that does
+    /// not stand at the parking point is put there again.
+    /// </summary>
+    private void OnCapturedMove(IInputSink sink, Point point)
+    {
+        var standing = GetCursorPos(out var now) ? (X: now.X, Y: now.Y) : _parking;
+        var dx = point.X - standing.X;
+        var dy = point.Y - standing.Y;
+        if (dx != 0 || dy != 0)
+        {
+            sink.OnCapturedMove(dx, dy);
+        }
+
+        if (standing == _parking)
+        {
+            return;
+        }
+
+        SetCursorPos(_parking.X, _parking.Y);
+        if (!_parkingMissLogged)
+        {
+            _parkingMissLogged = true;
+            Log.Info($"While capturing the pointer stood at {standing.X},{standing.Y}, not at the parking point {_parking.X},{_parking.Y}: parked again");
+        }
+    }
+
+    /// <summary>A hook callback that took long is in the log (at most once a minute): Windows passes the event on after LowLevelHooksTimeout.</summary>
+    private void LogIfSlow(long begun, string what)
+    {
+        var now = Environment.TickCount64;
+        var took = now - begun;
+        if (took < SlowHookMilliseconds || now - _slowHookLoggedAt < 60_000)
+        {
+            return;
+        }
+
+        _slowHookLoggedAt = now;
+        Log.Warning($"The mouse hook took {took} ms for {what}: Windows passes an event on when its hooks are too slow");
     }
 
     private IntPtr OnKeyboard(int code, IntPtr message, IntPtr data)
@@ -462,6 +527,7 @@ public sealed class WindowsInput : IInputPlatform
 
     // ---- Native ------------------------------------------------------------------------------------------------------
 
+    private const int SmRemoteSession = 0x1000;
     private const uint WmQuit = 0x0012;
     private const uint SpiSetCursors = 0x0057;
     private const uint MouseEventMove = 0x0001;
