@@ -52,6 +52,7 @@ public sealed class MacInput : IInputPlatform
     private (PointerButton Button, long At, double X, double Y, int Count) _lastClick;
     private int _scrollRemainderX;
     private int _scrollRemainderY;
+    private (int X, int Y) _placed;
 
     public string? Problem { get; private set; }
 
@@ -110,7 +111,8 @@ public sealed class MacInput : IInputPlatform
             var e = CGEventCreate(IntPtr.Zero);
             if (e == IntPtr.Zero)
             {
-                return (0, 0);
+                // the system cannot tell: where ThixGlide put the pointer last
+                return _placed;
             }
 
             var point = CGEventGetLocation(e);
@@ -179,6 +181,7 @@ public sealed class MacInput : IInputPlatform
         CGEventSetIntegerValueField(e, FieldDeltaX, x - current.X);
         CGEventSetIntegerValueField(e, FieldDeltaY, y - current.Y);
         Post(e);
+        _placed = (x, y);
     }
 
     public void Button(PointerButton button, bool down)

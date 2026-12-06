@@ -52,6 +52,9 @@ public sealed class OverviewPage : UserControl, IGlidePage
             Refresh();
         };
         _arrangement.Activated += (_, computer) => App.Instance.MainWindow?.ShowComputer(computer.Id);
+        _arrangement.PairRequested += async (_, request) => await PairAsync(new PairDialog(request.Computer.Addresses.FirstOrDefault() ?? "",
+            request.Computer.Port, request.Computer.Name, requestNow: !request.WithCode));
+        _arrangement.CodeRequested += async (_, _) => await new PairingCodeDialog().ShowOverAsync(Ui.WindowOf(this));
 
         _pairButton.Click += async (_, _) => await PairAsync(new PairDialog());
         _codeButton.Click += async (_, _) => await new PairingCodeDialog().ShowOverAsync(Ui.WindowOf(this));
@@ -182,7 +185,10 @@ public sealed class OverviewPage : UserControl, IGlidePage
         Avalonia.Automation.AutomationProperties.SetName(_sharingButton, settings.IsSharingEnabled ? "Teilen ausschalten" : "Teilen einschalten");
     }
 
-    /// <summary>The computers in the network that are not in the arrangement (or not paired): each with "Koppeln …".</summary>
+    /// <summary>
+    /// The computers in the network that are not in the arrangement (or not paired): each with "Kopplung anfordern" (asks at once – no address
+    /// to type) and "Mit Code …"; the same in its context menu.
+    /// </summary>
     private void ShowFound(IReadOnlyList<Computer> computers)
     {
         _found.Children.Clear();
@@ -190,16 +196,27 @@ public sealed class OverviewPage : UserControl, IGlidePage
             .Where(candidate => computers.FirstOrDefault(computer => computer.Id == candidate.ComputerId) is not { } known || !PairingService.IsTrusted(known.Fingerprint))
             .ToList();
         _foundCard.IsVisible = found.Count > 0;
+        var canPair = !AccessPolicy.IsConfigurationLocked && SettingsService.Get().IsSharingEnabled && !AccessPolicy.IsNetworkDisabled;
         foreach (var candidate in found)
         {
-            var pair = PageLayout.Button("link", "Koppeln …");
-            pair.IsEnabled = !AccessPolicy.IsConfigurationLocked;
-            pair.Click += async (_, _) => await PairAsync(new PairDialog(candidate.Address, candidate.Port, candidate.Name));
+            async Task Request() => await PairAsync(new PairDialog(candidate.Address, candidate.Port, candidate.Name, requestNow: true));
+            async Task WithCode() => await PairAsync(new PairDialog(candidate.Address, candidate.Port, candidate.Name));
+            var request = PageLayout.Primary("link", "Kopplung anfordern");
+            request.IsEnabled = canPair;
+            request.Click += async (_, _) => await Request();
+            var code = PageLayout.Button("key", "Mit Code …");
+            code.IsEnabled = canPair;
+            code.Click += async (_, _) => await WithCode();
+            var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center, Children = { request, code } };
+            var menu = new ContextMenu();
+            menu.Items.Add(ArrangementView.Item("link", "Kopplung anfordern", canPair, () => _ = Request()));
+            menu.Items.Add(ArrangementView.Item("key", "Mit Kopplungscode koppeln …", canPair, () => _ = WithCode()));
             var row = new DockPanel
             {
+                ContextMenu = menu,
                 Children =
                 {
-                    pair,
+                    actions,
                     new StackPanel
                     {
                         Orientation = Orientation.Horizontal,
@@ -213,7 +230,8 @@ public sealed class OverviewPage : UserControl, IGlidePage
                     },
                 },
             };
-            DockPanel.SetDock(pair, Dock.Right);
+            DockPanel.SetDock(actions, Dock.Right);
+            ToolTip.SetTip(row, $"{candidate.Name} – Rechtsklick für mehr");
             _found.Children.Add(row);
         }
     }

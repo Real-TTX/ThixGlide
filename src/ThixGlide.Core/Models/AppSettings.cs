@@ -52,6 +52,12 @@ public sealed record AppSettings
     /// </summary>
     public IReadOnlyDictionary<string, string> TrustedComputers { get; init; } = new Dictionary<string, string>();
 
+    /// <summary>
+    /// When the arrangement was last changed by hand – here or on a connected computer (null: never). Connected computers compare it: the
+    /// newer arrangement counts on both.
+    /// </summary>
+    public DateTimeOffset? ArrangementChangedOn { get; init; }
+
     // ---- Updates --------------------------------------------------------------------------------------------------
 
     public bool CheckForUpdates { get; init; } = true;

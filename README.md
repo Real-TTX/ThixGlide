@@ -15,7 +15,10 @@ Zwischenablage. Zurück geht es genauso, oder jederzeit mit **Strg+Alt+Esc**.
 - **Zwischenablage:** kopierter Text geht mit der Maus hinüber und kommt mit ihr zurück (pro Computer ausschaltbar).
 - **Einmal koppeln:** mit der **IP-Adresse** (oder dem Namen im Netzwerk) – der andere Computer **fragt einmal nach**, beide zeigen denselben
   sechsstelligen Vergleichscode – oder mit dem **Kopplungscode**, den der andere Computer anzeigt (sechs Ziffern, fünf Minuten, einmal gültig):
-  dann ohne Rückfrage. Computer im selben Netzwerk **finden sich von selbst** (UDP).
+  dann ohne Rückfrage. Computer im selben Netzwerk **finden sich von selbst** (UDP): **„Kopplung anfordern“** (auch per Rechtsklick auf den
+  Computer in der Übersicht) fragt ihn sofort – ohne Adresse oder Namen einzutippen.
+- **Eine Anordnung für alle:** verbundene Computer gleichen die Anordnung direkt miteinander ab – einmal auf einem Computer zurechtgezogen,
+  stimmt sie auf allen (auch ohne Cloud).
 - **Über die ThixCloud geteilt:** mit ThixCloud (MatCloud) kennen alle Computer deines Kontos dieselbe Anordnung und dieselben Kopplungen – ein
   Computer, den du einmal erlaubt hast, wird auf keinem deiner Computer noch einmal gefragt. Die privaten Schlüssel verlassen die Computer nie.
 - **Sicher:** jede Installation hat ihren eigenen Schlüssel (ECDSA P-256); jede Verbindung ist mit einem frischen Schlüssel (ECDH) und
@@ -61,9 +64,10 @@ der Port ist einstellbar.
 ## So geht's
 
 1. ThixGlide auf beiden Computern installieren.
-2. Auf dem Notebook: **Übersicht › Kopplungscode anzeigen**.
-3. Auf dem Desktop-PC: **Computer koppeln …** – die Adresse des Notebooks (oder unter „Im Netzwerk gefunden“ auf „Koppeln …“) und den Code.
-4. In der **Anordnung** das Notebook dorthin ziehen, wo es auf dem Tisch steht.
+2. Auf dem Notebook: **Übersicht › Kopplungscode anzeigen** (nur für die Kopplung mit Code nötig).
+3. Auf dem Desktop-PC: unter „Im Netzwerk gefunden“ beim Notebook auf **„Kopplung anfordern“** (oder Rechtsklick) – das Notebook fragt einmal
+   nach, beide zeigen denselben Vergleichscode. Oder **Mit Code …** / **Computer koppeln …** mit der Adresse und dem Kopplungscode.
+4. In der **Anordnung** das Notebook dorthin ziehen, wo es auf dem Tisch steht – das Notebook übernimmt die Anordnung von selbst.
 5. Mit dem Zeiger über den Rand fahren.
 
 Ohne Code fragt der andere Computer einmal nach („Erlauben“) – vergleiche dabei den sechsstelligen Code auf beiden Bildschirmen.

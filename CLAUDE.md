@@ -26,8 +26,9 @@ title bar, menu, tray, setup window), SQLite (Microsoft.Data.Sqlite). The app fo
   ECDSA signature of the transcript (no man in the middle can swap the ECDH keys) and – with a typed pairing code – an HMAC of the transcript with
   the code; the called computer sends its code proof only after the caller proved the code. The called computer answers a `Verdict` (Accepted,
   Waiting → the person's answer, Refused). Then `GlideMessage`s (binary, a move is 9 bytes): Enter / Leave (edge + fraction), Move (dx, dy),
-  Button, Wheel (120 = a notch), Key (HID usage), Clipboard (UTF-8), Release, Ping / Pong (3 s; 10 s silence ends a link), Bye. `GlideLink`
-  queues outgoing messages (the input hooks never wait for the network).
+  Button, Wheel (120 = a notch), Key (HID usage), Clipboard (UTF-8), Release, Ping / Pong (3 s; 10 s silence ends a link), Bye, Arrangement
+  (when it was changed by hand + id/column/row of every computer). `GlideLink` queues outgoing messages (the input hooks never wait for the
+  network). An unknown kind is skipped (an older version ignores Arrangement).
 - **Who may connect** (`PairingService.Decide`, the permission check in the business layer): sharing off → Refused; a code proof → right code
   pairs (`PairingMethod.Code`), wrong counts; paired (a synced `Pairing` of the two fingerprints, or `AppSettings.TrustedComputers` kept without
   the cloud) → Accepted; requests off or configuration locked → Refused; else a `PairingRequest` (event → `PairingRequestDialog`, also with the
@@ -39,9 +40,17 @@ title bar, menu, tray, setup window), SQLite (Microsoft.Data.Sqlite). The app fo
   the state `GlideMode` Local / Sending / Receiving. **Here → there:** the input layer reports local moves; at an edge of the whole desktop
   (`ScreenLayout.EdgeAt`, corners and delay from the settings) with a connected neighbour → capture on, Enter(opposite edge, fraction) and the
   clipboard to it, then every captured event (Ctrl ↔ Cmd swapped when that computer wants it). **There:** Enter places the pointer
-  (`ScreenLayout.EntryPoint`), moves go through `ScreenLayout.Move`; past an edge with a neighbour it sends Leave once; the computer with the
-  mouse decides: home (Release, capture off, pointer at the entry point) or on to the neighbour of that computer (Release to the old one, Enter
-  to the new one). Release lets go of every key and sends the clipboard back. A link that ends while active brings the mouse home / lets go.
+  (`ScreenLayout.EntryPoint`), moves go through `ScreenLayout.Move` from the position the engine keeps itself (`_pointer`: where it put the
+  pointer, or where the local touchpad moved it – never read back from the system after each move: that answer may lag or fail, and a failed
+  GetCursorPos = 0, 0 pinned the pointer to the top left). Past **any** edge it sends Leave once per push (the receiver's own arrangement does
+  not matter); the computer with the mouse decides with **its** arrangement: home (Release, capture off, pointer at the entry point), on to the
+  neighbour of that computer (Release to the old one, Enter to the new one) or nowhere (the pointer stays at that edge). Release lets go of
+  every key and sends the clipboard back. A link that ends while active brings the mouse home / lets go. Every glide is in the log (Enter with
+  edge, point and screens, the first three moves, Leave, home) – the protocol to look at when a pointer goes somewhere odd.
+- **The arrangement between connected computers** (no cloud needed): `AppSettings.ArrangementChangedOn` is set when a person arranges
+  (`ComputerService.Move`, a place in the form); `ArrangementChanged` → the engine sends Arrangement to every link, and every new link
+  hears it first. `ComputerService.ApplyArrangement`: newer than the own → every computer both know goes to its place there, one only this
+  computer knows keeps its place unless it is taken (then `FreePlace`); never arranged by hand → nothing travels. Forwarded to the other links.
 - **Input** (`Input/`): `IInputPlatform` – `WindowsInput` (WH_MOUSE_LL / WH_KEYBOARD_LL on a thread with a message loop; while capturing every
   event is swallowed and moves are the distance from the parking point in the middle of the first screen; the pointer hidden by empty system
   cursors, restored with SPI_SETCURSORS; SendInput with a mark in dwExtraInfo, absolute moves on the virtual desktop, scan codes), `MacInput`

@@ -515,6 +515,128 @@ public sealed class CoreTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task The_pointer_follows_the_moves_without_asking_the_system_and_every_edge_goes_to_the_computer_the_mouse_belongs_to()
+    {
+        // the case of a notebook left of a PC: the PC sends its mouse in through the right edge of this computer. Here the PC stands right
+        // of this computer, but at the left edge (nobody there in this arrangement) Leave still goes back – the PC decides with its own.
+        var port = FreePort();
+        SettingsService.Update(settings => settings with { Port = port, IsDiscoveryEnabled = false, CornerSize = 0 });
+        try
+        {
+            GlideEngine.Start();
+            using var pc = System.Security.Cryptography.ECDsa.Create(System.Security.Cryptography.ECCurve.NamedCurves.nistP256);
+            var (code, _) = PairingService.StartCode();
+            var frames = await CallEngineAsync(port, pc, code);
+            await WaitForAsync(() => GlideEngine.Status.Links.Count == 1);
+
+            // the system cannot tell where the pointer is (it answers 0, 0): before, every move started there – the pointer stuck at the top left
+            _data.Input.IsPositionUnknown = true;
+            await frames.WriteAsync(GlideMessage.Enter(ScreenEdge.Right, 0.4).Encode(), CancellationToken.None);
+            await WaitForAsync(() => _data.Input.Typed.Contains("move 1917,432"));
+            foreach (var _ in Enumerable.Range(0, 3))
+            {
+                await frames.WriteAsync(GlideMessage.Move(-30, -5).Encode(), CancellationToken.None);
+            }
+
+            await WaitForAsync(() => _data.Input.Typed.Contains("move 1827,417"));
+            Assert.Equal(["move 1917,432", "move 1887,427", "move 1857,422", "move 1827,417"], _data.Input.Typed.Where(entry => entry.StartsWith("move", StringComparison.Ordinal)));
+
+            // the touchpad here moves the pointer meanwhile: the next move goes on from there
+            _data.Input.Sink!.OnLocalMove(500, 300);
+            await frames.WriteAsync(GlideMessage.Move(5, 5).Encode(), CancellationToken.None);
+            await WaitForAsync(() => _data.Input.Typed.Contains("move 505,305"));
+
+            // far to the left: the pointer stops at the edge and Leave goes to the PC – once per push
+            await frames.WriteAsync(GlideMessage.Move(-2000, 0).Encode(), CancellationToken.None);
+            await frames.WriteAsync(GlideMessage.Move(-40, 0).Encode(), CancellationToken.None);
+            var leave = await NextAsync(frames);
+            Assert.Equal(MessageKind.Leave, leave.Kind);
+            Assert.Equal(ScreenEdge.Left, leave.Edge);
+            await WaitForAsync(() => _data.Input.Typed.Contains("move 0,305"));
+            await frames.WriteAsync(GlideMessage.Move(10, 0).Encode(), CancellationToken.None);
+            await frames.WriteAsync(GlideMessage.Move(-20, 0).Encode(), CancellationToken.None);
+            Assert.Equal(MessageKind.Leave, (await NextAsync(frames)).Kind); // a new push, a new Leave (not the second move of the first push)
+
+            // ... and at the right edge, where this computer has the PC: Leave as well
+            await frames.WriteAsync(GlideMessage.Move(4000, 0).Encode(), CancellationToken.None);
+            Assert.Equal(ScreenEdge.Right, (await NextAsync(frames)).Edge);
+            Assert.Equal(GlideMode.Receiving, GlideEngine.Status.Mode); // until the PC takes its mouse back
+            frames.Dispose();
+            await WaitForAsync(() => GlideEngine.Status.Links.Count == 0);
+        }
+        finally
+        {
+            _data.Input.IsPositionUnknown = false;
+            GlideEngine.Stop();
+        }
+    }
+
+    [Fact]
+    public async Task Connected_computers_keep_the_newer_arrangement_on_both_sides()
+    {
+        var port = FreePort();
+        SettingsService.Update(settings => settings with { Port = port, IsDiscoveryEnabled = false });
+        try
+        {
+            GlideEngine.Start();
+            using var other = System.Security.Cryptography.ECDsa.Create(System.Security.Cryptography.ECCurve.NamedCurves.nistP256);
+            var (code, _) = PairingService.StartCode();
+            var frames = await CallEngineAsync(port, other, code);
+            await WaitForAsync(() => GlideEngine.Status.Links.Count == 1);
+            var self = ComputerService.Self();
+            Assert.Equal((1, 0), (ComputerService.Get(MacId)!.Column, ComputerService.Get(MacId)!.Row)); // the first free place: right
+            Assert.Null(SettingsService.Get().ArrangementChangedOn); // nobody arranged anything yet: nothing travelled
+
+            // the other computer was arranged by hand: it stands left of this one – here too
+            var arranged = AppClock.Stamp();
+            await frames.WriteAsync(GlideMessage.ArrangementOf(arranged, [new(MacId, -1, 0), new(self.Id, 0, 0), new(Guid.NewGuid(), 3, 3)]).Encode(), CancellationToken.None);
+            await WaitForAsync(() => ComputerService.Get(MacId)!.Column == -1);
+            Assert.Equal((0, 0), (ComputerService.Self().Column, ComputerService.Self().Row));
+            Assert.Equal(arranged, SettingsService.Get().ArrangementChangedOn);
+            Assert.Equal(MacId, Arrangement.NeighborOf(ComputerService.List(), ComputerService.Self(), ScreenEdge.Left)?.Id);
+
+            // an older arrangement changes nothing
+            await frames.WriteAsync(GlideMessage.ArrangementOf(arranged.AddMinutes(-5), [new(MacId, 0, 1), new(self.Id, 0, 0)]).Encode(), CancellationToken.None);
+            await Task.Delay(300);
+            Assert.Equal(-1, ComputerService.Get(MacId)!.Column);
+
+            // arranged here by hand: the other computer gets it at once
+            ComputerService.Move(MacId, 0, -1);
+            var sent = await NextAsync(frames);
+            Assert.Equal(MessageKind.Arrangement, sent.Kind);
+            Assert.True(sent.ChangedOn > arranged);
+            Assert.Contains(new ArrangementPlace(MacId, 0, -1), sent.Places!);
+            Assert.Contains(new ArrangementPlace(self.Id, 0, 0), sent.Places!);
+            frames.Dispose();
+            await WaitForAsync(() => GlideEngine.Status.Links.Count == 0);
+
+            // and when it connects again, it hears the arrangement first
+            frames = await CallEngineAsync(port, other, null);
+            var first = await NextAsync(frames);
+            Assert.Equal(MessageKind.Arrangement, first.Kind);
+            Assert.Equal(sent.ChangedOn, first.ChangedOn);
+            frames.Dispose();
+        }
+        finally
+        {
+            GlideEngine.Stop();
+        }
+    }
+
+    [Fact]
+    public void An_arrangement_travels_as_it_was_sent_and_a_broken_one_is_skipped()
+    {
+        var changedOn = DateTimeOffset.FromUnixTimeMilliseconds(1_765_000_000_123);
+        var places = new List<ArrangementPlace> { new(Guid.NewGuid(), -1, 0), new(Guid.NewGuid(), 6, -6) };
+        var decoded = GlideMessage.Decode(GlideMessage.ArrangementOf(changedOn, places).Encode())!.Value;
+        Assert.Equal(MessageKind.Arrangement, decoded.Kind);
+        Assert.Equal(changedOn, decoded.ChangedOn);
+        Assert.Equal(places, decoded.Places);
+        var bytes = GlideMessage.ArrangementOf(changedOn, places).Encode();
+        Assert.Null(GlideMessage.Decode(bytes.AsSpan(0, bytes.Length - 1)));
+    }
+
     private static readonly Guid MacId = Guid.Parse("7b0c3e2a-1111-4222-8333-944455566677");
 
     /// <summary>The test as another computer ("Mac", its own key) calls the engine of this computer.</summary>

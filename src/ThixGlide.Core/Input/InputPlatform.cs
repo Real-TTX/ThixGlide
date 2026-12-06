@@ -120,10 +120,13 @@ public class NullInput(string? problem = null) : IInputPlatform
         {
             lock (_gate)
             {
-                return _pointer;
+                return IsPositionUnknown ? (0, 0) : _pointer;
             }
         }
     }
+
+    /// <summary>Tests: the system cannot tell where the pointer is (it answers 0, 0 – as GetCursorPos does when it fails).</summary>
+    public bool IsPositionUnknown { get; set; }
 
     /// <summary>What this layer typed, in order ("move 2,540", "button Left down", "key 0x04 down", "wheel 0,120").</summary>
     public IReadOnlyList<string> Typed

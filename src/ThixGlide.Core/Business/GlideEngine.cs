@@ -66,11 +66,23 @@ public static class GlideEngine
     private static Guid? _active;
     private static string? _problem;
     private static bool _running;
-    private static bool _leaveSent;
+
+    /// <summary>While receiving: the edge the pointer presses against and Leave was said for (null: none) – once per push.</summary>
+    private static ScreenEdge? _leaveEdge;
+
+    /// <summary>
+    /// While receiving: where the pointer of this computer is – where ThixGlide put it, or where the touchpad here moved it. Kept here instead of
+    /// asked from the system after every move (that answer may lag behind or fail, and the pointer would stick).
+    /// </summary>
+    private static (int X, int Y) _pointer;
+
+    private static int _movesLogged;
     private static long _atEdgeSince;
     private static ScreenEdge? _atEdge;
     private static IReadOnlyList<Computer> _computers = [];
     private static Computer? _self;
+
+    static GlideEngine() => ComputerService.ArrangementChanged += (_, _) => ShareArrangement();
 
     /// <summary>The app's clipboard (null: the text does not travel).</summary>
     public static IClipboardBridge? Clipboard { get; set; }
@@ -525,6 +537,11 @@ public static class GlideEngine
         Links[id] = link;
         link.Start();
         RefreshComputers();
+        if (ArrangementMessage() is { } arrangement)
+        {
+            link.Send(arrangement);
+        }
+
         var info = InfoOf(link);
         Log.Info($"Connected with {link.Peer.Name} ({link.Peer.Address}, {(link.IsOutgoing ? "called" : "answered")})");
         Connected?.Invoke(null, info);
@@ -596,7 +613,7 @@ public static class GlideEngine
                     // had this computer sent its own mouse away, it stops capturing below: the mouse that arrives wins
                     _mode = GlideMode.Receiving;
                     _active = from;
-                    _leaveSent = false;
+                    _leaveEdge = null;
                 }
 
                 if (input.IsCapturing)
@@ -604,8 +621,17 @@ public static class GlideEngine
                     input.IsCapturing = false;
                 }
 
-                var entry = input.Screens.EntryPoint(message.Edge, message.Fraction);
+                var screens = input.Screens;
+                var entry = screens.EntryPoint(message.Edge, message.Fraction);
                 input.MovePointer(entry.X, entry.Y);
+                lock (Gate)
+                {
+                    _pointer = entry;
+                    _movesLogged = 0;
+                }
+
+                Log.Info($"Mouse from {link.Peer.Name}: in through the {message.Edge.ToString().ToLowerInvariant()} edge at {message.Fraction:0.00} → " +
+                         $"{entry.X},{entry.Y} (desktop {Describe(screens)})");
                 Raise();
                 break;
 
@@ -627,6 +653,7 @@ public static class GlideEngine
 
                 if (released)
                 {
+                    Log.Info($"{link.Peer.Name} took its mouse back");
                     input.ReleaseAll();
                     _ = SendClipboardAsync(link);
                     Raise();
@@ -653,6 +680,16 @@ public static class GlideEngine
             case MessageKind.Clipboard when message.Text is { Length: > 0 } text && SharesClipboardWith(from):
                 _ = Clipboard?.SetTextAsync(text);
                 break;
+
+            case MessageKind.Arrangement when message.Places is { } places:
+                if (ComputerService.ApplyArrangement(message.ChangedOn, places))
+                {
+                    Log.Info($"{link.Peer.Name} brought a newer arrangement");
+                    RefreshComputers();
+                    ShareArrangement(except: from);
+                }
+
+                break;
         }
     }
 
@@ -664,37 +701,52 @@ public static class GlideEngine
         }
     }
 
-    /// <summary>A move from the computer with the mouse: the pointer here moves; past an edge with a neighbour it says Leave (once).</summary>
+    /// <summary>
+    /// A move from the computer with the mouse: the pointer here moves (it stops at the edges of this desktop). Past an edge it says Leave – once
+    /// per push against that edge, and at every edge: the computer the mouse belongs to decides with its own arrangement whether a computer is
+    /// there, so the arrangement of this computer cannot keep the mouse here.
+    /// </summary>
     private static void OnRemoteMove(GlideLink link, IInputPlatform input, int dx, int dy)
     {
-        var position = input.PointerPosition;
-        var (point, left) = input.Screens.Move(position.X, position.Y, dx, dy);
-        if (left is { } crossing && _self is { } self && Arrangement.NeighborOf(Snapshot(), self, crossing.Edge) is not null)
-        {
-            lock (Gate)
-            {
-                if (_leaveSent)
-                {
-                    return;
-                }
-
-                _leaveSent = true;
-            }
-
-            link.Send(GlideMessage.Leave(crossing.Edge, crossing.Fraction));
-            return;
-        }
-
+        (int X, int Y) position;
         lock (Gate)
         {
-            _leaveSent = false;
+            position = _pointer;
         }
 
+        var screens = input.Screens;
+        var (point, left) = screens.Move(position.X, position.Y, dx, dy);
         if (point != position)
         {
             input.MovePointer(point.X, point.Y);
         }
+
+        bool sendLeave;
+        bool log;
+        lock (Gate)
+        {
+            _pointer = point;
+            sendLeave = left is { } pushed && _leaveEdge != pushed.Edge;
+            _leaveEdge = left?.Edge;
+            log = _movesLogged < 3;
+            _movesLogged++;
+        }
+
+        if (log)
+        {
+            Log.Info($"Move {dx},{dy} → {point.X},{point.Y}");
+        }
+
+        if (sendLeave && left is { } crossing)
+        {
+            Log.Info($"The pointer went past the {crossing.Edge.ToString().ToLowerInvariant()} edge at {crossing.Fraction:0.00}: {link.Peer.Name} decides");
+            link.Send(GlideMessage.Leave(crossing.Edge, crossing.Fraction));
+        }
     }
+
+    /// <summary>The screens of a desktop for the protocol: "1920×1080 at 0,0 + 2560×1440 at 1920,0".</summary>
+    private static string Describe(ScreenLayout screens) =>
+        string.Join(" + ", screens.Screens.Select(screen => $"{screen.Width}×{screen.Height} at {screen.X},{screen.Y}"));
 
     /// <summary>The computer the mouse is at went past one of its edges: home, on to its neighbour, or nowhere.</summary>
     private static void OnLeave(Guid from, ScreenEdge edge, double fraction)
@@ -713,6 +765,7 @@ public static class GlideEngine
 
         if (target is null)
         {
+            // no computer there in this arrangement: the pointer stays at that edge
             return;
         }
 
@@ -735,6 +788,7 @@ public static class GlideEngine
                 input.IsCapturing = false;
                 var point = input.Screens.EntryPoint(entryEdge, fraction);
                 input.MovePointer(point.X, point.Y);
+                Log.Info($"Mouse home: in through the {entryEdge.ToString().ToLowerInvariant()} edge → {point.X},{point.Y}");
             }
 
             Raise();
@@ -743,12 +797,8 @@ public static class GlideEngine
 
         if (!Links.TryGetValue(target.Id, out var next) || next.IsClosed)
         {
-            // the next computer is not connected: the mouse stays where it is; the old one may say Leave again
-            if (Links.TryGetValue(from, out var stay))
-            {
-                stay.Send(GlideMessage.Enter(edge, fraction));
-            }
-
+            // the next computer is not connected: the mouse stays where it is (at that edge)
+            Log.Info($"{target.Name} is next, but not connected: the mouse stays");
             return;
         }
 
@@ -770,12 +820,27 @@ public static class GlideEngine
             return;
         }
 
+        GlideMode mode;
         lock (Gate)
         {
-            if (_mode != GlideMode.Local)
+            mode = _mode;
+        }
+
+        if (mode == GlideMode.Receiving)
+        {
+            // the touchpad of this computer moved the pointer while another computer controls it: the moves go on from there
+            var place = input.Screens.Clamp(x, y);
+            lock (Gate)
             {
-                return;
+                _pointer = place;
             }
+
+            return;
+        }
+
+        if (mode != GlideMode.Local)
+        {
+            return;
         }
 
         var settings = SettingsService.Get();
@@ -823,6 +888,7 @@ public static class GlideEngine
             input.IsCapturing = true;
         }
 
+        Log.Info($"Mouse → {target.Name}: in through its {entryEdge.ToString().ToLowerInvariant()} edge at {fraction:0.00}");
         link.Send(GlideMessage.Enter(entryEdge, fraction));
         _ = SendClipboardAsync(link);
         Raise();
@@ -948,6 +1014,32 @@ public static class GlideEngine
     }
 
     private static void Raise() => StatusChanged?.Invoke(null, Status);
+
+    /// <summary>The arrangement of this computer as a message (null: nobody arranged it by hand yet – nothing to take over).</summary>
+    private static GlideMessage? ArrangementMessage()
+    {
+        var (changedOn, places) = ComputerService.CurrentArrangement();
+        return changedOn is { } changed ? GlideMessage.ArrangementOf(changed, places) : null;
+    }
+
+    /// <summary>Tells every connected computer (but <paramref name="except"/>) the arrangement of this one.</summary>
+    private static void ShareArrangement(Guid? except = null)
+    {
+        if (!_running)
+        {
+            return;
+        }
+
+        if (ArrangementMessage() is not { } message)
+        {
+            return;
+        }
+
+        foreach (var link in Links.Values.Where(link => !link.IsClosed && link.Peer.ComputerId != except))
+        {
+            link.Send(message);
+        }
+    }
 
     /// <summary>The bridge from the input layer (its thread) into the engine.</summary>
     private sealed class Sink : IInputSink

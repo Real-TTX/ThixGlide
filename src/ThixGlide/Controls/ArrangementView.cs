@@ -14,8 +14,9 @@ namespace ThixGlide.Controls;
 /// <summary>
 /// The arrangement of the computers as the person sees their desk: one tile per computer at its place of the grid (this computer marked), the
 /// free places around them, and between two neighbours a bridge – green while they are connected, so the edges the pointer can glide over are
-/// visible. Drag a tile to another place (a computer there swaps), double-click it to open it. One code base for the overview and the
-/// snapshots; several on one page work.
+/// visible. Drag a tile to another place (a computer there swaps), double-click it to open it; its context menu (right click) asks a computer
+/// that is not paired yet for a pairing, shows the pairing code of this one, opens it. One code base for the overview and the snapshots; several
+/// on one page work.
 /// </summary>
 public sealed class ArrangementView : Border
 {
@@ -50,6 +51,12 @@ public sealed class ArrangementView : Border
 
     /// <summary>A tile was double-clicked (or Enter pressed on it).</summary>
     public event EventHandler<Computer>? Activated;
+
+    /// <summary>"Kopplung anfordern" (false) or "Mit Kopplungscode koppeln …" (true) in the context menu of a computer not paired yet.</summary>
+    public event EventHandler<(Computer Computer, bool WithCode)>? PairRequested;
+
+    /// <summary>"Kopplungscode anzeigen" in the context menu of this computer.</summary>
+    public event EventHandler? CodeRequested;
 
     /// <summary>Dragging is off (the configuration is locked).</summary>
     public bool IsReadOnly { get; set; }
@@ -197,7 +204,8 @@ public sealed class ArrangementView : Border
             },
         }.Use(BackgroundProperty, isSelf ? "Mat.AccentSoft" : "Mat.Surface2").Use(BorderBrushProperty, isSelf ? "Mat.Accent" : "Mat.Border");
         AutomationProperties.SetName(tile, $"{computer.Name}, {Texts.ComputerState(computer, _status)}");
-        ToolTip.SetTip(tile, IsReadOnly ? computer.Name : $"{computer.Name} – ziehen zum Verschieben, Doppelklick zum Öffnen");
+        ToolTip.SetTip(tile, IsReadOnly ? computer.Name : $"{computer.Name} – ziehen zum Verschieben, Doppelklick zum Öffnen, Rechtsklick für mehr");
+        tile.ContextMenu = Menu(computer, isSelf);
 
         tile.PointerPressed += (_, e) =>
         {
@@ -275,6 +283,40 @@ public sealed class ArrangementView : Border
             }
         };
         return tile;
+    }
+
+    /// <summary>The context menu of a tile: pair (a computer not paired yet), the pairing code (this computer), open.</summary>
+    private ContextMenu Menu(Computer computer, bool isSelf)
+    {
+        var menu = new ContextMenu();
+        var canPair = !IsReadOnly && SettingsService.Get().IsSharingEnabled && !AccessPolicy.IsNetworkDisabled;
+        if (isSelf)
+        {
+            menu.Items.Add(Item("key", "Kopplungscode anzeigen", canPair, () => CodeRequested?.Invoke(this, EventArgs.Empty)));
+        }
+        else if (!PairingService.IsTrusted(computer.Fingerprint))
+        {
+            var reachable = canPair && computer.Addresses.Count > 0;
+            menu.Items.Add(Item("link", "Kopplung anfordern", reachable, () => PairRequested?.Invoke(this, (computer, false))));
+            menu.Items.Add(Item("key", "Mit Kopplungscode koppeln …", reachable, () => PairRequested?.Invoke(this, (computer, true))));
+        }
+
+        if (menu.Items.Count > 0)
+        {
+            menu.Items.Add(new Separator());
+        }
+
+        menu.Items.Add(Item("edit", "Öffnen", true, () => Activated?.Invoke(this, computer)));
+        return menu;
+    }
+
+    /// <summary>One entry of a context menu, with its icon.</summary>
+    public static MenuItem Item(string icon, string text, bool enabled, Action action)
+    {
+        var item = new MenuItem { Header = text, Icon = new MatIcon { Icon = icon, Size = 16 }, IsEnabled = enabled };
+        AutomationProperties.SetName(item, text);
+        item.Click += (_, _) => action();
+        return item;
     }
 
     private void RebuildIfAsked()

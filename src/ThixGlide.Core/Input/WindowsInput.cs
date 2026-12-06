@@ -35,6 +35,7 @@ public sealed class WindowsInput : IInputPlatform
     private bool _pointerHidden;
     private ScreenLayout? _screens;
     private long _screensRead;
+    private bool _positionProblemLogged;
 
     public string? Problem { get; private set; }
 
@@ -101,7 +102,24 @@ public sealed class WindowsInput : IInputPlatform
         }
     }
 
-    public (int X, int Y) PointerPosition => GetCursorPos(out var point) ? (point.X, point.Y) : (0, 0);
+    public (int X, int Y) PointerPosition
+    {
+        get
+        {
+            if (GetCursorPos(out var point))
+            {
+                return (point.X, point.Y);
+            }
+
+            if (!_positionProblemLogged)
+            {
+                _positionProblemLogged = true;
+                Log.Warning($"GetCursorPos failed ({Marshal.GetLastWin32Error()})");
+            }
+
+            return (0, 0);
+        }
+    }
 
     public bool Start(IInputSink sink)
     {
@@ -567,7 +585,7 @@ public sealed class WindowsInput : IInputPlatform
     [DllImport("user32.dll")]
     private static extern bool SetCursorPos(int x, int y);
 
-    [DllImport("user32.dll")]
+    [DllImport("user32.dll", SetLastError = true)]
     private static extern bool GetCursorPos(out Point point);
 
     [DllImport("user32.dll")]

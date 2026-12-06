@@ -62,6 +62,7 @@ public static class SettingsService
             Cloud = current.Cloud,
             ProtectedSecrets = current.ProtectedSecrets,
             TrustedComputers = current.TrustedComputers,
+            ArrangementChangedOn = current.ArrangementChangedOn,
             ComputerName = changed.ComputerName.Trim(),
         };
         Validate(next);
@@ -95,6 +96,10 @@ public static class SettingsService
     /// <summary>The computers this computer trusts without the cloud (only <see cref="PairingService"/>).</summary>
     internal static AppSettings UpdateTrustedComputers(Func<IReadOnlyDictionary<string, string>, IReadOnlyDictionary<string, string>> change) =>
         Save(settings => settings with { TrustedComputers = change(settings.TrustedComputers) });
+
+    /// <summary>The moment of the arrangement (only <see cref="ComputerService"/>).</summary>
+    internal static AppSettings UpdateArrangementChangedOn(DateTimeOffset changedOn) =>
+        Save(settings => settings with { ArrangementChangedOn = changedOn });
 
     private static AppSettings Save(Func<AppSettings, AppSettings> change)
     {

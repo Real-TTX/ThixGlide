@@ -21,6 +21,9 @@ public static class ComputerService
     private static readonly object Gate = new();
     private static Func<IReadOnlyList<string>> _localAddresses = ReadLocalAddresses;
 
+    /// <summary>The arrangement was changed by hand on this computer (any thread): the connected computers take it over.</summary>
+    public static event EventHandler? ArrangementChanged;
+
     /// <summary>Every computer, this one included, by name.</summary>
     public static IReadOnlyList<Computer> List() => GlideStore.Load<Computer>();
 
@@ -53,7 +56,8 @@ public static class ComputerService
         }
 
         var all = List();
-        var place = input.Column == 0 && input.Row == 0 ? Arrangement.FreePlace(all, Self()) : (input.Column, input.Row);
+        var placedByHand = input.Column != 0 || input.Row != 0;
+        var place = placedByHand ? (input.Column, input.Row) : Arrangement.FreePlace(all, Self());
         var now = AppClock.Stamp();
         var computer = Validate(new Computer
         {
@@ -70,6 +74,11 @@ public static class ComputerService
             UpdateDate = now,
         }, all);
         Save(computer);
+        if (placedByHand)
+        {
+            MarkArrangementChanged(now);
+        }
+
         return computer;
     }
 
@@ -97,6 +106,11 @@ public static class ComputerService
             UpdateDate = AppClock.Stamp(),
         }, List());
         Save(changed);
+        if (changed.Column != computer.Column || changed.Row != computer.Row)
+        {
+            MarkArrangementChanged(changed.UpdateDate);
+        }
+
         return changed;
     }
 
@@ -149,6 +163,95 @@ public static class ComputerService
 
             Save(moved with { Column = column, Row = row, UpdateDate = now });
         }
+
+        MarkArrangementChanged(AppClock.Stamp());
+    }
+
+    /// <summary>The arrangement as the connected computers get it: when it was changed by hand, and the place of every computer.</summary>
+    public static (DateTimeOffset? ChangedOn, IReadOnlyList<ArrangementPlace> Places) CurrentArrangement() =>
+        (SettingsService.Get().ArrangementChangedOn, List().Select(computer => new ArrangementPlace(computer.Id, computer.Column, computer.Row)).ToList());
+
+    /// <summary>
+    /// The arrangement of a connected computer: when it is newer than the one here, it counts here too – every computer both know goes to the
+    /// place it has there; a computer only this one knows keeps its place unless that is taken now (then the next free one). Returns whether
+    /// it was newer (and counts here now). Without the cloud this keeps the arrangement the same on both sides: arranged once, right everywhere.
+    /// </summary>
+    public static bool ApplyArrangement(DateTimeOffset changedOn, IReadOnlyList<ArrangementPlace> places)
+    {
+        if (AccessPolicy.IsConfigurationLocked || places.Count == 0 || places.Count > GlideProtocol.MaxArrangementPlaces ||
+            changedOn <= DateTimeOffset.UnixEpoch)
+        {
+            return false;
+        }
+
+        lock (Gate)
+        {
+            if (SettingsService.Get().ArrangementChangedOn is { } own && own >= changedOn)
+            {
+                return false;
+            }
+
+            var all = List();
+            var wanted = new Dictionary<Guid, (int Column, int Row)>();
+            var taken = new HashSet<(int Column, int Row)>();
+            foreach (var place in places)
+            {
+                var known = all.Any(computer => computer.Id == place.ComputerId);
+                if (known && Math.Abs(place.Column) <= MaxGrid && Math.Abs(place.Row) <= MaxGrid && !wanted.ContainsKey(place.ComputerId) &&
+                    taken.Add((place.Column, place.Row)))
+                {
+                    wanted[place.ComputerId] = (place.Column, place.Row);
+                }
+            }
+
+            if (wanted.Count == 0)
+            {
+                return false;
+            }
+
+            var now = AppClock.Stamp();
+            var result = new List<Computer>();
+            var changed = new List<Computer>();
+            foreach (var computer in all.Where(computer => wanted.ContainsKey(computer.Id)))
+            {
+                var (column, row) = wanted[computer.Id];
+                var placed = computer with { Column = column, Row = row };
+                result.Add(placed);
+                if (column != computer.Column || row != computer.Row)
+                {
+                    changed.Add(placed with { UpdateDate = now });
+                }
+            }
+
+            foreach (var computer in all.Where(computer => !wanted.ContainsKey(computer.Id)))
+            {
+                var placed = computer;
+                if (!taken.Add((computer.Column, computer.Row)))
+                {
+                    var anchor = result.FirstOrDefault(IsSelf) ?? result.FirstOrDefault();
+                    var (column, row) = Arrangement.FreePlace(result, anchor);
+                    placed = computer with { Column = column, Row = row };
+                    taken.Add((column, row));
+                    changed.Add(placed with { UpdateDate = now });
+                }
+
+                result.Add(placed);
+            }
+
+            foreach (var computer in changed)
+            {
+                Save(computer);
+            }
+
+            SettingsService.UpdateArrangementChangedOn(changedOn);
+            return true;
+        }
+    }
+
+    private static void MarkArrangementChanged(DateTimeOffset changedOn)
+    {
+        SettingsService.UpdateArrangementChangedOn(changedOn);
+        ArrangementChanged?.Invoke(null, EventArgs.Empty);
     }
 
     /// <summary>

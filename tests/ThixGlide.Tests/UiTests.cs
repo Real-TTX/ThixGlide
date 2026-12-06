@@ -66,10 +66,22 @@ public sealed class UiTests
         var self = ComputerService.Self();
         Assert.Equal((self.Column + 2, self.Row), (moved.Column, moved.Row));
 
-        // a computer in the network that is not paired yet: offered with "Koppeln …"
+        // a computer in the network that is not paired yet: "Kopplung anfordern" asks at once (no address to type), "Mit Code …" – also on a right click
         SampleData.AnnounceFound();
         Settle(window);
         Assert.Contains("Büro-Laptop", TextsOf(overview.Found));
+        var foundButtons = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(overview.Found).OfType<Button>()
+            .Select(button => Avalonia.Automation.AutomationProperties.GetName(button)).ToList();
+        Assert.Equal(["Kopplung anfordern", "Mit Code …"], foundButtons);
+        var foundRow = Assert.IsType<DockPanel>(Assert.Single(overview.Found.Children));
+        Assert.Equal(["Kopplung anfordern", "Mit Kopplungscode koppeln …"], foundRow.ContextMenu!.Items.OfType<MenuItem>().Select(item => item.Header as string));
+
+        // the context menu of a tile: a computer not paired yet can be asked, this one shows its code, a paired one only opens
+        string[] MenuOf(Guid id) => overview.Arrangement.Tiles.First(tile => tile.Computer.Id == id).Tile.ContextMenu!.Items.OfType<MenuItem>()
+            .Where(item => item.IsEnabled).Select(item => item.Header as string ?? "").ToArray();
+        Assert.Equal(["Kopplung anfordern", "Mit Kopplungscode koppeln …", "Öffnen"], MenuOf(SampleData.LivingRoomId));
+        Assert.Equal(["Kopplungscode anzeigen", "Öffnen"], MenuOf(self.Id));
+        Assert.Equal(["Öffnen"], MenuOf(SampleData.MacBookId));
 
         // sharing off: the page says so and the button says "einschalten"
         Click(overview.SharingButton);
@@ -183,6 +195,26 @@ public sealed class UiTests
         Assert.Equal("482 913", pair.ComparisonCode);
         pair.Close();
 
+        // "Kopplung anfordern": asks at once without the fields; when that does not work, address and code are there to try again
+        var closed = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        closed.Start();
+        var closedPort = ((System.Net.IPEndPoint)closed.LocalEndpoint).Port;
+        closed.Stop();
+        var request = new Dialogs.PairDialog("127.0.0.1", closedPort, "Büro-Laptop", requestNow: true);
+        Assert.True(request.IsRequestingNow);
+        Assert.False(request.AreFieldsShown || request.PairButton.IsVisible);
+        request.Show();
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        while (!request.PairButton.IsVisible && watch.Elapsed < TimeSpan.FromSeconds(30))
+        {
+            Settle(request);
+        }
+
+        Assert.True(request.AreFieldsShown);
+        Assert.Contains("nicht erreichbar", FieldError(request, "Addresses"));
+        Assert.Equal("127.0.0.1", request.AddressBox.Text);
+        request.Close();
+
         // the pairing code: six digits, valid five minutes
         var code = new Dialogs.PairingCodeDialog();
         code.Show();
@@ -192,8 +224,8 @@ public sealed class UiTests
         code.Close();
 
         // a request: "Erlauben" pairs the computer
-        var request = PairingService.Decide(new Core.Network.IncomingCaller(SampleData.Request().Peer, "482 913", null, new byte[32]));
-        Assert.Equal(Core.Network.VerdictOutcome.Waiting, request.Verdict.Outcome);
+        var asked = PairingService.Decide(new Core.Network.IncomingCaller(SampleData.Request().Peer, "482 913", null, new byte[32]));
+        Assert.Equal(Core.Network.VerdictOutcome.Waiting, asked.Verdict.Outcome);
         var pending = Assert.Single(PairingService.PendingRequests);
         var dialog = new Dialogs.PairingRequestDialog(pending);
         dialog.Show();
@@ -205,7 +237,7 @@ public sealed class UiTests
         Click(allow);
         Settle(dialog);
         Assert.True(dialog.Answered);
-        Assert.Equal(Core.Network.VerdictOutcome.Accepted, request.Later!.Result.Outcome);
+        Assert.Equal(Core.Network.VerdictOutcome.Accepted, asked.Later!.Result.Outcome);
         Assert.True(PairingService.IsTrusted(pending.Peer.Fingerprint));
     }
 

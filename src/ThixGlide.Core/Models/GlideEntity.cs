@@ -29,6 +29,9 @@ public enum ScreenEdge
     Bottom = 3,
 }
 
+/// <summary>Where a computer stands in the arrangement – what connected computers tell each other.</summary>
+public readonly record struct ArrangementPlace(Guid ComputerId, int Column, int Row);
+
 /// <summary>
 /// Everything ThixGlide keeps of its own (computers, pairings): one row in the store (GlideStore) and one item in the general sync of MatCloud.
 /// The JSON of a record is what the store keeps and what the cloud gets; <see cref="SyncState"/> is local only. A private key never lives in a

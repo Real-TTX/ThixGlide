@@ -86,11 +86,17 @@ public sealed class PairDialog : GlideDialog
     private readonly TextBlock _waitingText = new() { TextWrapping = TextWrapping.Wrap };
     private readonly Button _pairButton = PageLayout.Primary("link", "Koppeln");
     private readonly Button _cancelButton = PageLayout.Named(new Button { Content = new IconLabel { Icon = "x", Text = "Abbrechen" }, IsCancel = true }, "Abbrechen");
+    private readonly StackPanel _fields = new();
     private CancellationTokenSource? _running;
 
-    public PairDialog(string address = "", int port = GlideProtocol.DefaultPort, string? name = null)
+    /// <summary>
+    /// The dialog to pair a computer: its address (and port), optionally its pairing code. With <paramref name="requestNow"/> (a computer seen
+    /// in the network or the arrangement: "Kopplung anfordern") it asks at once – no address to type; the fields show only if that fails.
+    /// </summary>
+    public PairDialog(string address = "", int port = GlideProtocol.DefaultPort, string? name = null, bool requestNow = false)
         : base("Computer koppeln", 520)
     {
+        IsRequestingNow = requestNow && address.Length > 0;
         _address.Text = address;
         _port.Value = port;
         _code.MaxLength = 7;
@@ -122,9 +128,16 @@ public sealed class PairDialog : GlideDialog
             Close();
         };
 
-        var intro = name is null
-            ? "Die Adresse des anderen Computers – dort muss ThixGlide laufen. Mit dem Kopplungscode, den er gerade zeigt, ist er sofort gekoppelt; ohne Code fragt er einmal nach."
-            : $"„{name}“ wurde im Netzwerk gefunden. Mit seinem Kopplungscode ist er sofort gekoppelt; ohne Code fragt er einmal nach.";
+        var intro = IsRequestingNow
+            ? $"ThixGlide fragt „{name ?? address}“ ({address}), ob ihr Maus und Tastatur teilen dürft. Dort erscheint die Anfrage mit demselben Vergleichscode wie hier."
+            : name is null
+                ? "Die Adresse des anderen Computers – dort muss ThixGlide laufen. Mit dem Kopplungscode, den er gerade zeigt, ist er sofort gekoppelt; ohne Code fragt er einmal nach."
+                : $"„{name}“ wurde im Netzwerk gefunden. Mit seinem Kopplungscode ist er sofort gekoppelt; ohne Code fragt er einmal nach.";
+        _fields.Children.Add(FormFields.Field("Adresse", _address, nameof(ComputerInput.Addresses)));
+        _fields.Children.Add(FormFields.Field("Port", _port, nameof(ComputerInput.Port)));
+        _fields.Children.Add(FormFields.Field("Kopplungscode (optional)", _code, "Code", "Auf dem anderen Computer: Übersicht › Kopplungscode anzeigen."));
+        _fields.IsVisible = !IsRequestingNow;
+        _pairButton.IsVisible = !IsRequestingNow;
         Content = new StackPanel
         {
             Margin = new Thickness(24, 22),
@@ -133,18 +146,31 @@ public sealed class PairDialog : GlideDialog
                 Heading(name is null ? "Computer koppeln" : $"„{name}“ koppeln"),
                 Muted(intro),
                 _message,
-                FormFields.Field("Adresse", _address, nameof(ComputerInput.Addresses)),
-                FormFields.Field("Port", _port, nameof(ComputerInput.Port)),
-                FormFields.Field("Kopplungscode (optional)", _code, "Code", "Auf dem anderen Computer: Übersicht › Kopplungscode anzeigen."),
+                _fields,
                 _waiting,
                 new ActionBar { Margin = new Thickness(0, 6, 0, 0), Children = { _pairButton, _cancelButton } },
             },
         };
-        Opened += (_, _) => Dispatcher.UIThread.Post(() => (_address.Text?.Length > 0 ? _code : _address).Focus(), DispatcherPriority.Loaded);
+        Opened += (_, _) => Dispatcher.UIThread.Post(async () =>
+        {
+            if (IsRequestingNow)
+            {
+                await PairAsync();
+                return;
+            }
+
+            (_address.Text?.Length > 0 ? _code : _address).Focus();
+        }, DispatcherPriority.Loaded);
     }
 
     /// <summary>The computer that was paired (null: cancelled).</summary>
     public Computer? Result { get; private set; }
+
+    /// <summary>The dialog asks at once (no address to type).</summary>
+    public bool IsRequestingNow { get; }
+
+    /// <summary>Address, port and code are shown (asking at once: only after it did not work).</summary>
+    public bool AreFieldsShown => _fields.IsVisible;
 
     public TextBox AddressBox => _address;
 
@@ -191,6 +217,9 @@ public sealed class PairDialog : GlideDialog
             _running = null;
             _pairButton.IsEnabled = true;
             _address.IsEnabled = _port.IsEnabled = _code.IsEnabled = true;
+
+            // asked at once and it did not work (refused, not reachable, cancelled): address and code to try again
+            _fields.IsVisible = _pairButton.IsVisible = true;
         }
     }
 

@@ -32,6 +32,9 @@ public static class GlideProtocol
     /// <summary>The longest clipboard text that travels (characters).</summary>
     public const int MaxClipboardLength = 500_000;
 
+    /// <summary>The most places an arrangement may bring.</summary>
+    public const int MaxArrangementPlaces = 256;
+
     public static readonly JsonSerializerOptions Json = CreateJson();
 
     /// <summary>The transcript of a handshake: SHA-256 over the hello of the caller and the hello of the called computer.</summary>
@@ -130,7 +133,10 @@ public enum MessageKind : byte
     /// <summary>The pointer comes in: through which edge of the receiver, how far along it.</summary>
     Enter = 1,
 
-    /// <summary>The pointer went past an edge of the sender (the receiver controls it and decides where it goes).</summary>
+    /// <summary>
+    /// The pointer went past an edge of the computer it is at (any edge): the computer the mouse belongs to decides with its arrangement where
+    /// it goes – home, on to the next computer, or nowhere.
+    /// </summary>
     Leave = 2,
 
     Move = 3,
@@ -149,12 +155,19 @@ public enum MessageKind : byte
 
     /// <summary>The sender ends the connection (quit, sharing off).</summary>
     Bye = 11,
+
+    /// <summary>The arrangement of the sender: when it was changed by hand and the place of every computer (the newer one counts on both).</summary>
+    Arrangement = 12,
 }
 
 /// <summary>One message after the handshake – a compact binary form (kind, then the fields big-endian), so a move is 5 bytes.</summary>
 public readonly record struct GlideMessage(MessageKind Kind, ScreenEdge Edge = ScreenEdge.Left, double Fraction = 0, int X = 0, int Y = 0,
-    PointerButton Button = PointerButton.Left, ushort Key = 0, bool Down = false, string? Text = null)
+    PointerButton Button = PointerButton.Left, ushort Key = 0, bool Down = false, string? Text = null, DateTimeOffset ChangedOn = default,
+    IReadOnlyList<ArrangementPlace>? Places = null)
 {
+    /// <summary>The bytes of one place of an arrangement: the id of the computer, column, row.</summary>
+    private const int PlaceLength = 16 + 4 + 4;
+
     public static GlideMessage Enter(ScreenEdge edge, double fraction) => new(MessageKind.Enter, edge, fraction);
 
     public static GlideMessage Leave(ScreenEdge edge, double fraction) => new(MessageKind.Leave, edge, fraction);
@@ -170,6 +183,9 @@ public readonly record struct GlideMessage(MessageKind Kind, ScreenEdge Edge = S
     public static GlideMessage ClipboardText(string text) => new(MessageKind.Clipboard, Text: text);
 
     public static GlideMessage Simple(MessageKind kind) => new(kind);
+
+    public static GlideMessage ArrangementOf(DateTimeOffset changedOn, IReadOnlyList<ArrangementPlace> places) =>
+        new(MessageKind.Arrangement, ChangedOn: changedOn, Places: places);
 
     public byte[] Encode()
     {
@@ -197,6 +213,21 @@ public readonly record struct GlideMessage(MessageKind Kind, ScreenEdge Edge = S
                 return key;
             case MessageKind.Clipboard:
                 return [(byte)Kind, .. Encoding.UTF8.GetBytes(Text ?? "")];
+            case MessageKind.Arrangement:
+                var places = (Places ?? []).Take(GlideProtocol.MaxArrangementPlaces).ToList();
+                var arrangement = new byte[1 + 8 + 2 + places.Count * PlaceLength];
+                arrangement[0] = (byte)Kind;
+                BinaryPrimitives.WriteInt64BigEndian(arrangement.AsSpan(1), ChangedOn.ToUnixTimeMilliseconds());
+                BinaryPrimitives.WriteUInt16BigEndian(arrangement.AsSpan(9), (ushort)places.Count);
+                for (var index = 0; index < places.Count; index++)
+                {
+                    var at = arrangement.AsSpan(11 + index * PlaceLength);
+                    places[index].ComputerId.TryWriteBytes(at, bigEndian: true, out _);
+                    BinaryPrimitives.WriteInt32BigEndian(at[16..], places[index].Column);
+                    BinaryPrimitives.WriteInt32BigEndian(at[20..], places[index].Row);
+                }
+
+                return arrangement;
             default:
                 return [(byte)Kind];
         }
@@ -231,6 +262,29 @@ public readonly record struct GlideMessage(MessageKind Kind, ScreenEdge Edge = S
             case MessageKind.Clipboard:
                 var text = Encoding.UTF8.GetString(body);
                 return new GlideMessage(kind, Text: text.Length > GlideProtocol.MaxClipboardLength ? text[..GlideProtocol.MaxClipboardLength] : text);
+            case MessageKind.Arrangement:
+                if (body.Length < 10)
+                {
+                    return null;
+                }
+
+                var milliseconds = BinaryPrimitives.ReadInt64BigEndian(body);
+                var count = BinaryPrimitives.ReadUInt16BigEndian(body[8..]);
+                if (count > GlideProtocol.MaxArrangementPlaces || body.Length < 10 + count * PlaceLength ||
+                    milliseconds < 0 || milliseconds > DateTimeOffset.MaxValue.ToUnixTimeMilliseconds())
+                {
+                    return null;
+                }
+
+                var list = new List<ArrangementPlace>(count);
+                for (var index = 0; index < count; index++)
+                {
+                    var at = body.Slice(10 + index * PlaceLength, PlaceLength);
+                    list.Add(new ArrangementPlace(new Guid(at[..16], bigEndian: true), BinaryPrimitives.ReadInt32BigEndian(at[16..]),
+                        BinaryPrimitives.ReadInt32BigEndian(at[20..])));
+                }
+
+                return new GlideMessage(kind, ChangedOn: DateTimeOffset.FromUnixTimeMilliseconds(milliseconds), Places: list);
             default:
                 return new GlideMessage(kind);
         }
