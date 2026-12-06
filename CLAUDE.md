@@ -45,8 +45,17 @@ title bar, menu, tray, setup window), SQLite (Microsoft.Data.Sqlite). The app fo
   GetCursorPos = 0, 0 pinned the pointer to the top left). Past **any** edge it sends Leave once per push (the receiver's own arrangement does
   not matter); the computer with the mouse decides with **its** arrangement: home (Release, capture off, pointer at the entry point), on to the
   neighbour of that computer (Release to the old one, Enter to the new one) or nowhere (the pointer stays at that edge). Release lets go of
-  every key and sends the clipboard back. A link that ends while active brings the mouse home / lets go. Every glide is in the log (Enter with
-  edge, point and screens, the first three moves, Leave, home) – the protocol to look at when a pointer goes somewhere odd.
+  every key and sends the clipboard back. A link that ends while active brings the mouse home / lets go. **Local moves carry their movement**
+  (`IInputSink.OnLocalMove(x, y, dx, dy)`; Windows: hook point minus GetCursorPos – measured: inside the hook the pointer has not moved yet and
+  the point is not held at the edge, -4 past the left edge; macOS: the delta fields): 0, 0 (a driver repeating the position, a resting finger)
+  does nothing. **After the mouse went home** the receiver's pointer still stands at the edge it left through: that edge is disarmed
+  (`_disarmedEdge`) until the pointer was away from it once – before, the slightest touch of the notebook's touchpad sent the notebook's mouse
+  over, hid its pointer and left the PC receiving (neither mouse glided). **Give back:** the receiver's own mouse / touchpad moves
+  `GiveBackDistance` (40 px) → Release to the sender (receiver → sender: the sender goes home without a word back); a smaller touch only moves
+  the pointer. **Two Enters crossing** (both sent their mouse to each other): the mouse of the computer with the smaller id goes over (same rule
+  on both sides); an Enter while sending to a third computer sends that one Release. Every glide is in the log (start line with version,
+  system and screens; Enter with edge, point, screens and a missing permission; the first three moves with the pointer state – shown, hidden,
+  suppressed after touch –; Leave, home, given back) – the protocol to look at when a pointer goes somewhere odd.
 - **The arrangement between connected computers** (no cloud needed): `AppSettings.ArrangementChangedOn` is set when a person arranges
   (`ComputerService.Move`, a place in the form); `ArrangementChanged` → the engine sends Arrangement to every link, and every new link
   hears it first. `ComputerService.ApplyArrangement`: newer than the own → every computer both know goes to its place there, one only this
@@ -71,8 +80,8 @@ title bar, menu, tray, setup window), SQLite (Microsoft.Data.Sqlite). The app fo
   own data folder (its own computer and key), a token store in memory, `NullInput` as input layer, fixed local addresses. `CoreTests` (key map,
   edges, arrangement, computers and their rules, messages, handshakes over real TCP on loopback – encrypted, refused, code (five tries), request
   (comparison code, allowed, refused, requests off, sharing off) –, pairings, **the engine against a second computer over TCP** (the test is the
-  "Mac" with its own key: glide over the edge, swap Ctrl/Cmd, Leave home, receive, clipboard both ways, Leave past an edge, Ctrl+Alt+Esc, a
-  switched-off computer dropped), settings, policies, discovery), `SyncTests` (two computers against `FakeCloud`: the arrangement, a pairing
+  "Mac" with its own key: glide over the edge, swap Ctrl/Cmd, Leave home, receive, clipboard both ways, Leave past an edge, the edge left
+  through disarmed, give back, crossing Enters, Ctrl+Alt+Esc, a switched-off computer dropped), settings, policies, discovery), `SyncTests` (two computers against `FakeCloud`: the arrangement, a pairing
   trusted everywhere, removed everywhere with its local trust, records as JSON, never a private key), `UiTests` (overview and dragging, a
   computer added / edited with errors at fields, pairings, the dialogs, the settings of sharing, every page light/dark with the keys, snapshot,
   word mark, version, tray, colours, the copies) and `PlatformTests` (setup, autostart, updates). `THIXGLIDE_SCREENSHOTS=<folder>` keeps screenshots.

@@ -403,7 +403,9 @@ public sealed class CoreTests : IDisposable
             Assert.True(PairingService.IsTrusted(macRecord.Fingerprint));
 
             // ---- here → there: the pointer presses against the right edge
-            _data.Input.Sink!.OnLocalMove(1919, 540);
+            _data.Input.Sink!.OnLocalMove(1919, 540, 0, 0); // nothing moved (a driver repeating the position): no glide
+            Assert.Equal(GlideMode.Local, GlideEngine.Status.Mode);
+            _data.Input.Sink.OnLocalMove(1919, 540, 4, 0);
             Assert.Equal(GlideMode.Sending, GlideEngine.Status.Mode);
             Assert.True(_data.Input.IsCapturing);
             var enter = await NextAsync(frames);
@@ -455,8 +457,16 @@ public sealed class CoreTests : IDisposable
             await WaitForAsync(() => GlideEngine.Status.Mode == GlideMode.Local && _data.Input.Typed.Contains("release all"));
             Assert.Equal("Vom Mac", (await NextAsync(frames)).Text); // the clipboard goes back with the mouse
 
+            // ---- the pointer still stands at the right edge the Mac's mouse left through: a touch there does not send this mouse over (it would
+            // hide the pointer here and keep the Mac receiving) – only after the pointer was away from that edge once
+            _data.Input.Sink.OnLocalMove(1921, 300, 2, -1);
+            Assert.Equal(GlideMode.Local, GlideEngine.Status.Mode);
+            Assert.False(_data.Input.IsCapturing);
+            _data.Input.Sink.OnLocalMove(1700, 100, -221, -200);
+            Assert.Equal(GlideMode.Local, GlideEngine.Status.Mode);
+
             // ---- Ctrl+Alt+Esc brings the mouse back from anywhere
-            _data.Input.Sink.OnLocalMove(1919, 100);
+            _data.Input.Sink.OnLocalMove(1919, 100, 219, 0);
             Assert.Equal(MessageKind.Enter, (await NextAsync(frames)).Kind);
             await NextAsync(frames); // the clipboard
             _data.Input.Sink.OnCapturedKey(KeyMap.LeftControl, true);
@@ -542,8 +552,11 @@ public sealed class CoreTests : IDisposable
             await WaitForAsync(() => _data.Input.Typed.Contains("move 1827,417"));
             Assert.Equal(["move 1917,432", "move 1887,427", "move 1857,422", "move 1827,417"], _data.Input.Typed.Where(entry => entry.StartsWith("move", StringComparison.Ordinal)));
 
-            // the touchpad here moves the pointer meanwhile: the next move goes on from there
-            _data.Input.Sink!.OnLocalMove(500, 300);
+            // the touchpad here moves the pointer meanwhile (a little): the next move goes on from there
+            _data.Input.Sink!.OnLocalMove(500, 300, 0, 0); // a driver repeating a position moves nothing
+            await frames.WriteAsync(GlideMessage.Move(1, 1).Encode(), CancellationToken.None);
+            await WaitForAsync(() => _data.Input.Typed.Contains("move 1828,418"));
+            _data.Input.Sink.OnLocalMove(500, 300, 6, -3);
             await frames.WriteAsync(GlideMessage.Move(5, 5).Encode(), CancellationToken.None);
             await WaitForAsync(() => _data.Input.Typed.Contains("move 505,305"));
 
@@ -568,6 +581,92 @@ public sealed class CoreTests : IDisposable
         finally
         {
             _data.Input.IsPositionUnknown = false;
+            GlideEngine.Stop();
+        }
+    }
+
+    [Fact]
+    public async Task The_mouse_or_touchpad_moved_where_the_other_mouse_is_gives_that_mouse_back()
+    {
+        var port = FreePort();
+        SettingsService.Update(settings => settings with { Port = port, IsDiscoveryEnabled = false, CornerSize = 0 });
+        try
+        {
+            GlideEngine.Start();
+            using var mac = System.Security.Cryptography.ECDsa.Create(System.Security.Cryptography.ECCurve.NamedCurves.nistP256);
+            var (code, _) = PairingService.StartCode();
+            var frames = await CallEngineAsync(port, mac, code);
+            await WaitForAsync(() => GlideEngine.Status.Links.Count == 1);
+
+            // ---- the Mac's mouse is here; a small touch of the touchpad here only moves the pointer
+            await frames.WriteAsync(GlideMessage.Enter(ScreenEdge.Right, 0.5).Encode(), CancellationToken.None);
+            await WaitForAsync(() => GlideEngine.Status.Mode == GlideMode.Receiving);
+            _data.Input.Sink!.OnLocalMove(1900, 540, -10, 0);
+            Assert.Equal(GlideMode.Receiving, GlideEngine.Status.Mode);
+
+            // it moves on: the person works here now – the Mac gets its mouse back, and what it still sends does nothing here
+            _data.Input.Sink.OnLocalMove(1870, 530, -30, -10);
+            Assert.Equal(GlideMode.Local, GlideEngine.Status.Mode);
+            Assert.Equal(MessageKind.Release, (await NextAsync(frames)).Kind);
+            Assert.Contains("release all", _data.Input.Typed);
+            var typed = _data.Input.Typed.Count;
+            await frames.WriteAsync(GlideMessage.Move(-50, 0).Encode(), CancellationToken.None);
+            await Task.Delay(200);
+            Assert.Equal(typed, _data.Input.Typed.Count);
+
+            // ---- this mouse goes to the Mac, and the Mac's own mouse moves there: the Mac gives it back – home, without a word back
+            _data.Input.Sink.OnLocalMove(1950, 530, 80, 0);
+            Assert.Equal(GlideMode.Sending, GlideEngine.Status.Mode);
+            Assert.Equal(MessageKind.Enter, (await NextAsync(frames)).Kind);
+            await frames.WriteAsync(GlideMessage.Simple(MessageKind.Release).Encode(), CancellationToken.None);
+            await WaitForAsync(() => GlideEngine.Status.Mode == GlideMode.Local);
+            Assert.False(_data.Input.IsCapturing);
+            frames.Dispose();
+            await WaitForAsync(() => GlideEngine.Status.Links.Count == 0);
+        }
+        finally
+        {
+            GlideEngine.Stop();
+        }
+    }
+
+    [Theory]
+    [InlineData("00000000-0000-0000-0000-000000000001", false)]
+    [InlineData("ffffffff-ffff-ffff-ffff-ffffffffffff", true)]
+    public async Task Two_mice_sent_to_each_other_at_once_end_with_the_one_of_the_smaller_id_over_there(string otherId, bool thisOneGoesOn)
+    {
+        var port = FreePort();
+        SettingsService.Update(settings => settings with { Port = port, IsDiscoveryEnabled = false, CornerSize = 0 });
+        try
+        {
+            GlideEngine.Start();
+            Assert.Equal(thisOneGoesOn, SettingsService.ComputerId.CompareTo(Guid.Parse(otherId)) < 0);
+            using var other = System.Security.Cryptography.ECDsa.Create(System.Security.Cryptography.ECCurve.NamedCurves.nistP256);
+            var (code, _) = PairingService.StartCode();
+            var frames = await CallEngineAsync(port, other, code, Guid.Parse(otherId));
+            await WaitForAsync(() => GlideEngine.Status.Links.Count == 1);
+
+            // this mouse goes over the right edge – and the other computer's Enter crosses it on the way
+            _data.Input.Sink!.OnLocalMove(1925, 400, 6, 0);
+            Assert.Equal(MessageKind.Enter, (await NextAsync(frames)).Kind);
+            await frames.WriteAsync(GlideMessage.Enter(ScreenEdge.Right, 0.5).Encode(), CancellationToken.None);
+            if (thisOneGoesOn)
+            {
+                await Task.Delay(300);
+                Assert.Equal(GlideMode.Sending, GlideEngine.Status.Mode);
+                Assert.True(_data.Input.IsCapturing);
+            }
+            else
+            {
+                await WaitForAsync(() => GlideEngine.Status.Mode == GlideMode.Receiving);
+                Assert.False(_data.Input.IsCapturing);
+            }
+
+            frames.Dispose();
+            await WaitForAsync(() => GlideEngine.Status.Links.Count == 0);
+        }
+        finally
+        {
             GlideEngine.Stop();
         }
     }
@@ -640,12 +739,15 @@ public sealed class CoreTests : IDisposable
     private static readonly Guid MacId = Guid.Parse("7b0c3e2a-1111-4222-8333-944455566677");
 
     /// <summary>The test as another computer ("Mac", its own key) calls the engine of this computer.</summary>
-    private static async Task<FrameStream> CallEngineAsync(int port, System.Security.Cryptography.ECDsa key, string? code)
+    private static async Task<FrameStream> CallEngineAsync(int port, System.Security.Cryptography.ECDsa key, string? code, Guid? computerId = null)
     {
         var client = new TcpClient();
         await client.ConnectAsync(IPAddress.Loopback, port);
         var frames = new FrameStream(client.GetStream());
-        var hello = new Hello { ComputerId = MacId, Name = "Mac", Platform = ComputerPlatform.MacOS, PublicKey = Convert.ToBase64String(key.ExportSubjectPublicKeyInfo()), Port = port };
+        var hello = new Hello
+        {
+            ComputerId = computerId ?? MacId, Name = "Mac", Platform = ComputerPlatform.MacOS, PublicKey = Convert.ToBase64String(key.ExportSubjectPublicKeyInfo()), Port = port,
+        };
         try
         {
             await GlideHandshake.CallAsync(frames, hello, "127.0.0.1", code, null, CancellationToken.None,

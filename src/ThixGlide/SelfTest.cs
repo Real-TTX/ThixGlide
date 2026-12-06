@@ -243,7 +243,7 @@ internal static class SelfTest
     /// <summary>An input sink that only listens (the hooks are installed and removed, nothing is captured).</summary>
     private sealed class QuietSink : IInputSink
     {
-        public void OnLocalMove(int x, int y)
+        public void OnLocalMove(int x, int y, int dx, int dy)
         {
         }
 

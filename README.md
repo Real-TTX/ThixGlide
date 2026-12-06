@@ -8,7 +8,8 @@ Zwischenablage. Zurück geht es genauso, oder jederzeit mit **Strg+Alt+Esc**.
 
 - **Nahtlos über den Rand:** die Anordnung der Computer wie auf deinem Tisch (ziehen und ablegen) – rechts, links, oben, unten, auch mehrere in
   einer Reihe. Der Zeiger kommt auf der gleichen Höhe an, auf der er gegangen ist, auch bei Bildschirmen verschiedener Größe. Die Ecken bleiben
-  auf Wunsch frei (heiße Ecken), eine Verzögerung am Rand verhindert versehentliches Wechseln.
+  auf Wunsch frei (heiße Ecken), eine Verzögerung am Rand verhindert versehentliches Wechseln. Bewegst du am Notebook dessen eigenes
+  Touchpad, während die Maus des PCs dort ist, geht die Maus des PCs nach Hause – du arbeitest jetzt am Notebook.
 - **Windows ↔ Mac:** die Tasten gehen nach ihrem Platz auf der Tastatur hinüber (das Tastaturlayout des Ziel-Computers gilt); **Strg und Cmd
   tauschen** pro Computer, damit Kopieren Strg+C bleibt. Doppelklicks, Ziehen mit gedrückter Taste, Zurück/Vor-Tasten und das seitliche Mausrad
   kommen mit.

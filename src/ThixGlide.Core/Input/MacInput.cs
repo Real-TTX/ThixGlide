@@ -121,6 +121,21 @@ public sealed class MacInput : IInputPlatform
         }
     }
 
+    public string PointerState
+    {
+        get
+        {
+            try
+            {
+                return CGCursorIsVisible() != 0 ? "shown" : "hidden";
+            }
+            catch (EntryPointNotFoundException)
+            {
+                return "unknown";
+            }
+        }
+    }
+
     public bool Start(IInputSink sink)
     {
         Stop();
@@ -386,8 +401,11 @@ public sealed class MacInput : IInputPlatform
             {
                 if (type is MouseMoved or LeftMouseDragged or RightMouseDragged or OtherMouseDragged)
                 {
+                    // the location is held at the edge of the desktop, the delta fields are the movement of the mouse or trackpad
                     var point = CGEventGetLocation(e);
-                    sink.OnLocalMove((int)Math.Floor(point.X), (int)Math.Floor(point.Y));
+                    var moveX = (int)CGEventGetIntegerValueField(e, FieldDeltaX);
+                    var moveY = (int)CGEventGetIntegerValueField(e, FieldDeltaY);
+                    sink.OnLocalMove((int)Math.Floor(point.X), (int)Math.Floor(point.Y), moveX, moveY);
                 }
 
                 return e;
@@ -526,6 +544,9 @@ public sealed class MacInput : IInputPlatform
 
     [DllImport(CoreGraphics)]
     private static extern int CGDisplayShowCursor(uint display);
+
+    [DllImport(CoreGraphics)]
+    private static extern int CGCursorIsVisible();
 
     [DllImport(CoreGraphics)]
     private static extern int CGGetActiveDisplayList(uint max, [Out] uint[] displays, out uint count);

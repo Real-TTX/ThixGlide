@@ -15,8 +15,11 @@ public enum PointerButton : byte
 /// </summary>
 public interface IInputSink
 {
-    /// <summary>The pointer of this computer moved to (x, y) (not captured).</summary>
-    void OnLocalMove(int x, int y);
+    /// <summary>
+    /// The pointer of this computer moves to (x, y) (not captured) – by (dx, dy), the movement of the mouse or touchpad in this event; 0, 0 when
+    /// nothing moved (a driver repeating the position, a finger resting on the touchpad). (x, y) may lie past the edge of the desktop.
+    /// </summary>
+    void OnLocalMove(int x, int y, int dx, int dy);
 
     /// <summary>The pointer moved by (dx, dy) while captured.</summary>
     void OnCapturedMove(int dx, int dy);
@@ -57,6 +60,9 @@ public interface IInputPlatform : IDisposable
     ScreenLayout Screens { get; }
 
     (int X, int Y) PointerPosition { get; }
+
+    /// <summary>Whether the system draws the pointer, for the log ("shown", "hidden", "suppressed (touch or pen was used last)").</summary>
+    string PointerState { get; }
 
     void MovePointer(int x, int y);
 
@@ -124,6 +130,8 @@ public class NullInput(string? problem = null) : IInputPlatform
             }
         }
     }
+
+    public string PointerState => "shown";
 
     /// <summary>Tests: the system cannot tell where the pointer is (it answers 0, 0 – as GetCursorPos does when it fails).</summary>
     public bool IsPositionUnknown { get; set; }

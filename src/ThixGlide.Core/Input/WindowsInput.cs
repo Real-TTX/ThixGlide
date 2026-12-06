@@ -121,6 +121,20 @@ public sealed class WindowsInput : IInputPlatform
         }
     }
 
+    public string PointerState
+    {
+        get
+        {
+            var info = new CursorInfo { Size = Marshal.SizeOf<CursorInfo>() };
+            var state = _pointerHidden ? "hidden by ThixGlide"
+                : !GetCursorInfo(ref info) ? $"unknown ({Marshal.GetLastWin32Error()})"
+                : (info.Flags & 0x02) != 0 ? "suppressed (touch or pen was used last)"
+                : (info.Flags & 0x01) != 0 ? "shown"
+                : "hidden";
+            return GetSystemMetrics(19) == 0 ? state + ", no mouse attached" : state;
+        }
+    }
+
     public bool Start(IInputSink sink)
     {
         Stop();
@@ -318,7 +332,10 @@ public sealed class WindowsInput : IInputPlatform
             {
                 if (kind == 0x0200)
                 {
-                    sink.OnLocalMove(info.Point.X, info.Point.Y);
+                    // the movement of this event: where it goes minus where the pointer is (measured: inside the hook the pointer has not moved
+                    // yet, and the point is not held at the edge of the desktop – pushed past the left edge it says -4)
+                    var (dx, dy) = GetCursorPos(out var now) ? (info.Point.X - now.X, info.Point.Y - now.Y) : (1, 0);
+                    sink.OnLocalMove(info.Point.X, info.Point.Y, dx, dy);
                 }
 
                 return CallNextHookEx(IntPtr.Zero, code, message, data);
@@ -475,6 +492,15 @@ public sealed class WindowsInput : IInputPlatform
     }
 
     [StructLayout(LayoutKind.Sequential)]
+    private struct CursorInfo
+    {
+        public int Size;
+        public uint Flags;
+        public IntPtr Cursor;
+        public Point Position;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
     private struct MonitorInfo
     {
         public int Size;
@@ -587,6 +613,9 @@ public sealed class WindowsInput : IInputPlatform
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool GetCursorPos(out Point point);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool GetCursorInfo(ref CursorInfo info);
 
     [DllImport("user32.dll")]
     private static extern int GetSystemMetrics(int index);
