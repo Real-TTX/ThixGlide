@@ -181,6 +181,8 @@ public partial class App : Application
     private void StartGlide()
     {
         GlideEngine.Clipboard = new AvaloniaClipboard();
+        GlideEngine.Drag = new Drag.AvaloniaDragBridge();
+        TransferService.Finished += (_, transfer) => Ui.Post(() => NotifyTransfer(transfer));
         PairingService.RequestReceived += (_, request) => Ui.Post(() => ShowRequest(request));
         GlideEngine.Connected += (_, link) =>
         {
@@ -216,6 +218,30 @@ public partial class App : Application
             });
         };
         Task.Run(GlideEngine.Start);
+    }
+
+    /// <summary>
+    /// Files that were let go here arrived (or did not): where they are – the desktop, the folder under the pointer, Downloads. A click shows
+    /// "Übertragungen". The clipboard and what this computer sent stay quiet (they show on that page).
+    /// </summary>
+    private void NotifyTransfer(TransferInfo transfer)
+    {
+        if (transfer.Direction != TransferDirection.Download || (transfer.Kind != TransferKind.Drop && transfer.State != TransferState.Failed) ||
+            transfer.State == TransferState.Canceled)
+        {
+            return;
+        }
+
+        var what = Pages.TransfersPage.Title(transfer);
+        if (transfer.State == TransferState.Failed)
+        {
+            _trayIcon?.ShowNotification($"„{what}“ nicht übertragen", transfer.Message ?? "", isWarning: true, navigate: window => window.ShowTransfers());
+            return;
+        }
+
+        var where = transfer.Folder is { } folder ? Pages.TransfersPage.FolderName(folder) : "";
+        _trayIcon?.ShowNotification($"{what} von {transfer.ComputerName}", $"Abgelegt {where} ({Ui.FormatSize(transfer.TotalBytes)}).",
+            navigate: window => window.ShowTransfers());
     }
 
     /// <summary>The settings that need a restart of the engine.</summary>
@@ -485,9 +511,17 @@ public partial class App : Application
     }
 }
 
-/// <summary>The clipboard of the app for the glide engine (text only; Avalonia's clipboard lives on the UI thread).</summary>
+/// <summary>
+/// The clipboard of the app for the glide engine: text, copied files and folders, an image (PNG). Avalonia's clipboard lives on the UI thread;
+/// the change count comes from the system (Windows: the clipboard's sequence number, macOS: the change count of the general pasteboard).
+/// </summary>
 internal sealed class AvaloniaClipboard : IClipboardBridge
 {
+    /// <summary>The last image put on the clipboard: the system may ask for it only when somebody pastes.</summary>
+    private Avalonia.Media.Imaging.Bitmap? _image;
+
+    public long ChangeCount => Core.Platform.ClipboardChange.Current;
+
     public async Task<string?> GetTextAsync() => await Dispatcher.UIThread.InvokeAsync(async () =>
         Clipboard() is { } clipboard ? await Avalonia.Input.Platform.ClipboardExtensions.TryGetTextAsync(clipboard) : null);
 
@@ -499,6 +533,71 @@ internal sealed class AvaloniaClipboard : IClipboardBridge
         }
     });
 
+    public async Task<IReadOnlyList<string>?> GetFilesAsync() => await Dispatcher.UIThread.InvokeAsync(async () =>
+    {
+        if (Clipboard() is not { } clipboard || await Avalonia.Input.Platform.ClipboardExtensions.TryGetFilesAsync(clipboard) is not { } items)
+        {
+            return null;
+        }
+
+        var paths = items.Select(item => Avalonia.Platform.Storage.StorageProviderExtensions.TryGetLocalPath(item)).OfType<string>().ToList();
+        return paths.Count > 0 ? paths : (IReadOnlyList<string>?)null;
+    });
+
+    public async Task<byte[]?> GetImageAsync() => await Dispatcher.UIThread.InvokeAsync(async () =>
+    {
+        if (Clipboard() is not { } clipboard || await Avalonia.Input.Platform.ClipboardExtensions.TryGetBitmapAsync(clipboard) is not { } bitmap)
+        {
+            return null;
+        }
+
+        using (bitmap)
+        {
+            using var png = new MemoryStream();
+            bitmap.Save(png);
+            return png.ToArray();
+        }
+    });
+
+    public async Task SetFilesAsync(IReadOnlyList<string> paths) => await Dispatcher.UIThread.InvokeAsync(async () =>
+    {
+        if (Clipboard() is not { } clipboard || App.Instance.MainWindow is not { } window || TopLevel.GetTopLevel(window)?.StorageProvider is not { } storage)
+        {
+            return;
+        }
+
+        var items = new List<Avalonia.Platform.Storage.IStorageItem>();
+        foreach (var path in paths)
+        {
+            Avalonia.Platform.Storage.IStorageItem? item = Directory.Exists(path)
+                ? await Avalonia.Platform.Storage.StorageProviderExtensions.TryGetFolderFromPathAsync(storage, path)
+                : await Avalonia.Platform.Storage.StorageProviderExtensions.TryGetFileFromPathAsync(storage, path);
+            if (item is not null)
+            {
+                items.Add(item);
+            }
+        }
+
+        if (items.Count > 0)
+        {
+            await Avalonia.Input.Platform.ClipboardExtensions.SetFilesAsync(clipboard, items);
+        }
+    });
+
+    public async Task SetImageAsync(string pngFile) => await Dispatcher.UIThread.InvokeAsync(async () =>
+    {
+        if (Clipboard() is not { } clipboard)
+        {
+            return;
+        }
+
+        var image = new Avalonia.Media.Imaging.Bitmap(pngFile);
+        await Avalonia.Input.Platform.ClipboardExtensions.SetBitmapAsync(clipboard, image);
+        _image?.Dispose();
+        _image = image;
+    });
+
     private static Avalonia.Input.Platform.IClipboard? Clipboard() =>
         App.Instance.MainWindow is { } window ? TopLevel.GetTopLevel(window)?.Clipboard : null;
+
 }

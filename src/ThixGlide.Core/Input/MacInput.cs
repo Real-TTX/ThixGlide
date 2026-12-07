@@ -407,6 +407,10 @@ public sealed class MacInput : IInputPlatform
                     var moveY = (int)CGEventGetIntegerValueField(e, FieldDeltaY);
                     sink.OnLocalMove((int)Math.Floor(point.X), (int)Math.Floor(point.Y), moveX, moveY);
                 }
+                else if (type is LeftMouseDown or LeftMouseUp)
+                {
+                    sink.OnLocalButton(PointerButton.Left, type == LeftMouseDown);
+                }
 
                 return e;
             }

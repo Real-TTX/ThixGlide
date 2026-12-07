@@ -22,10 +22,35 @@ public static class SampleData
 
     private const string OfficeKey = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEo4zSNqN2AHLB2bQJD4ON5J56VMLsUF0tcZWqYxqTaVOX/6FyCckHcUEI7xafr9xfxO14CQZNa8yPPRYCJRTxjg==";
 
-    /// <summary>Creates the computers and pairings (once per data folder).</summary>
+    /// <summary>
+    /// The queue of transfers: three files from the MacBook arriving on the desktop (running), a report from the Surface in a folder, photos
+    /// sent to the MacBook, an image of the clipboard, one that failed.
+    /// </summary>
+    public static IReadOnlyList<TransferInfo> Transfers()
+    {
+        var now = AppClock.UtcNow;
+        var desktop = Platform.DropFolder.Desktop;
+        var projects = Path.Combine(Path.GetDirectoryName(desktop) ?? desktop, "Projekte");
+        return
+        [
+            new(Guid.Parse("a1000000-0000-4000-8000-000000000001"), TransferDirection.Download, TransferKind.Drop, MacBookId, "MacBook Air", "Präsentation.key", 3,
+                186_400_000, 83_900_000, TransferState.Running, desktop, null, now.AddSeconds(-9), null, [Path.Combine(desktop, "Präsentation.key")]),
+            new(Guid.Parse("a1000000-0000-4000-8000-000000000002"), TransferDirection.Download, TransferKind.Drop, SurfaceId, "Surface", "Angebot Müller.pdf", 1,
+                2_480_000, 2_480_000, TransferState.Done, projects, null, now.AddMinutes(-12), now.AddMinutes(-12), [Path.Combine(projects, "Angebot Müller.pdf")]),
+            new(Guid.Parse("a1000000-0000-4000-8000-000000000003"), TransferDirection.Upload, TransferKind.Drop, MacBookId, "MacBook Air", "Urlaub 2026", 48,
+                412_000_000, 412_000_000, TransferState.Done, null, null, now.AddMinutes(-31), now.AddMinutes(-30), [@"C:\Users\Anna\Pictures\Urlaub 2026"]),
+            new(Guid.Parse("a1000000-0000-4000-8000-000000000004"), TransferDirection.Download, TransferKind.ClipboardImage, MacBookId, "MacBook Air", "Zwischenablage.png", 1,
+                1_260_000, 1_260_000, TransferState.Done, null, null, now.AddMinutes(-44), now.AddMinutes(-44), []),
+            new(Guid.Parse("a1000000-0000-4000-8000-000000000005"), TransferDirection.Download, TransferKind.Drop, SurfaceId, "Surface", "Messung.csv", 1,
+                96_000, 12_000, TransferState.Failed, desktop, "„Surface“ antwortet nicht mehr.", now.AddHours(-2), now.AddHours(-2), []),
+        ];
+    }
+
+    /// <summary>Creates the computers and pairings (once per data folder) and the queue of transfers.</summary>
     public static void Create()
     {
         var self = ComputerService.EnsureOwnRecord();
+        TransferService.Seed(Transfers());
         if (ComputerService.Others().Count > 0)
         {
             return;

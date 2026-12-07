@@ -6,7 +6,7 @@ Guidance for working in this repository. Keep it in sync with the code: update i
 
 **One mouse and keyboard for several computers** (a software KVM like Synergy / Mouse without Borders) for Windows and macOS: a desktop app
 with a window and a tray / menu bar icon that runs on every computer. Move the pointer past an edge of the screen and mouse, keyboard, wheel and
-the text of the clipboard work on the computer next to it in the **arrangement** (a grid of computers: `Column` / `Row`; the neighbour of an
+the clipboard (text, an image, copied files) work on the computer next to it in the **arrangement** (a grid of computers: `Column` / `Row`; the neighbour of an
 edge is the computer in the next column / row). Ctrl+Alt+Esc brings them back. Computers **pair once** – by a **request** (typed IP address;
 the other computer asks its person, both show the same six-digit comparison code) or by the **pairing code** the other computer shows (six
 digits, five minutes, used once, five wrong tries end it). **ThixCloud** (MatCloud, sibling repository `../MatCloud`, app id `glide`, contract
@@ -28,7 +28,31 @@ title bar, menu, tray, setup window), SQLite (Microsoft.Data.Sqlite). The app fo
   Waiting → the person's answer, Refused). Then `GlideMessage`s (binary, a move is 9 bytes): Enter / Leave (edge + fraction), Move (dx, dy),
   Button, Wheel (120 = a notch), Key (HID usage), Clipboard (UTF-8), Release, Ping / Pong (3 s; 10 s silence ends a link), Bye, Arrangement
   (when it was changed by hand + id/column/row of every computer). `GlideLink` queues outgoing messages (the input hooks never wait for the
-  network). An unknown kind is skipped (an older version ignores Arrangement).
+  network). An unknown kind is skipped (an older version ignores Arrangement). Offers of files: Files (dragged), ClipboardFiles,
+  ClipboardImage (id, count, bytes, first name), FilesWanted (id).
+- **Files** (`Business/TransferService`, `Models/Transfer`): the computer the files are on **offers** them to one computer (an id, count,
+  bytes – only that travels on the link); they stay where they are until fetched, for that computer (`Allow` adds the next one of a row) and
+  10 minutes. The computer that wants them **fetches** over a connection of its own (the same handshake, `Hello.Purpose` = `fetch`; never
+  the link – a pointer must not wait behind a big file); when it cannot call the owner (a firewall lets the link only one way) it sends
+  FilesWanted and the owner calls (`deliver`). `GlideEngine.DecideTransfer`: only connected, paired computers, never a request; only what was
+  offered goes out, only what was asked for comes in. The stream: `TransferSummary`, per entry `TransferEntry` (path below the folder, size;
+  folders without bytes) + chunks of 256 KB, end. A file arrives as `name.thixglide-part`, a taken name gets " (2)", names are made safe
+  (`SafeName`, `Target`: no "..", no drive, never outside the folder). The queue (`List`, `Changed`, `Finished`, `Cancel`, `ClearFinished`,
+  `Reveal`) is the page Übertragungen; a finished drop is a notification.
+- **Dragging files over the edge** (`IDragBridge` – the app's `Drag/DragWindows`: `CatcherWindow`, `CarriedBadge`): the input layers report
+  the left button here (`IInputSink.OnLocalButton`). At a glide edge with it down the engine shows the **catcher** under the pointer (Windows:
+  the pointer is nudged in and back – OLE asks a drop target only when it moves); a drag of files over it says which files → offered, the
+  mouse goes with them (Files after Enter), the catcher waits where this pointer waits (Windows: the parking point; macOS: where it stands), so
+  the drag goes on over it. The captured left button up there = the drop there: this computer types a button up locally (it lands on the
+  catcher: Copy, never Move) and `Finish` hides it. The computer that got the offer shows the **badge** next to its pointer and fetches on the
+  left button up into `DropFolder.At(pointer)` (Windows: the desktop – Progman/WorkerW –, the Explorer tab under the point via ShellWindows
+  vtable calls on an STA thread; macOS: no window → ~/Desktop, Finder → its front window by AppleScript) or Downloads. **The other way**
+  (a drag on the receiver, done with the sender's mouse): past an edge with that mouse's button down the receiver catches first, offers to the
+  mouse's computer, then says Leave; that computer goes home with the offer and fetches on its own left button up there. Home before letting
+  go → the catcher hides, the drag goes on here. Let go at the edge already → nothing is carried. **The clipboard** (`SendClipboardAsync`):
+  copied files (≤ 200 MB) or an image (PNG) are offered and fetched at once into `temp/clipboard`, then put on the clipboard there; text as
+  before. What another computer put there is not sent back, files/images go once per content (`ClipboardChange`: Windows sequence number,
+  macOS change count).
 - **Who may connect** (`PairingService.Decide`, the permission check in the business layer): sharing off → Refused; a code proof → right code
   pairs (`PairingMethod.Code`), wrong counts; paired (a synced `Pairing` of the two fingerprints, or `AppSettings.TrustedComputers` kept without
   the cloud) → Accepted; requests off or configuration locked → Refused; else a `PairingRequest` (event → `PairingRequestDialog`, also with the
@@ -85,15 +109,18 @@ title bar, menu, tray, setup window), SQLite (Microsoft.Data.Sqlite). The app fo
   edges, arrangement, computers and their rules, messages, handshakes over real TCP on loopback – encrypted, refused, code (five tries), request
   (comparison code, allowed, refused, requests off, sharing off) –, pairings, **the engine against a second computer over TCP** (the test is the
   "Mac" with its own key: glide over the edge, swap Ctrl/Cmd, Leave home, receive, clipboard both ways, Leave past an edge, the edge left
-  through disarmed, give back, crossing Enters, Ctrl+Alt+Esc, a switched-off computer dropped), settings, policies, discovery), `SyncTests` (two computers against `FakeCloud`: the arrangement, a pairing
+  through disarmed, give back, crossing Enters, Ctrl+Alt+Esc, a switched-off computer dropped), settings, policies, discovery), `TransferTests` (offer
+  messages, safe names, the engine against the "Mac" with its own listener: files carried in and let go → the folder under the pointer with
+  " (2)" and "../" dropped, an image of its clipboard; files dragged to the edge → offered, held, fetched by it; a stranger refused; copied
+  files once per copy), `SyncTests` (two computers against `FakeCloud`: the arrangement, a pairing
   trusted everywhere, removed everywhere with its local trust, records as JSON, never a private key), `UiTests` (overview and dragging, a
   computer added / edited with errors at fields, pairings, the dialogs, the settings of sharing, every page light/dark with the keys, snapshot,
   word mark, version, tray, colours, the copies) and `PlatformTests` (setup, autostart, updates). `THIXGLIDE_SCREENSHOTS=<folder>` keeps screenshots.
 - **Snapshots:** `dotnet run --project src/ThixGlide -- --snapshot docs/images` draws every window headless (light, dark, 1x) with `SampleData`
   (ANNA-PC in the middle, MacBook Air right – paired by request, connected, the mouse there –, Surface left – paired by code –, Wohnzimmer-PC
   above – switched off, not paired –, Büro-Laptop in the network and as a request) and the engine status pinned (`GlideEngine.StatusForSnapshots`):
-  `setup-*`, `main-{overview,computers,computer,computer-security,pairings,pairing,settings,sharing,cloud,cloud-code,about,folded}`,
-  `dialog-{pair,pair-waiting,code,request}`, `toast`, `tray-icon-{windows,macos}`. A new page: add it to `Snapshot.cs` – and look at the pictures.
+  `setup-*`, `main-{overview,computers,computer,computer-security,pairings,pairing,transfers,settings,sharing,cloud,cloud-code,about,folded}`,
+  `dialog-{pair,pair-waiting,code,request}`, `toast`, `drag-{catcher,badge}`, `tray-icon-{windows,macos}`. A new page: add it to `Snapshot.cs` – and look at the pictures.
 - `ThixGlide.exe --self-test <report>` checks the published (trimmed) program: JSON, SQLite, the key and its signature, a whole handshake and
   messages over TCP to itself, key map and edges, the input layer (screens, hooks installed and removed), install options, token store, COM
   shortcut, every window. CI runs it.
@@ -112,9 +139,10 @@ title bar, menu, tray, setup window), SQLite (Microsoft.Data.Sqlite). The app fo
 ```
 src/ThixGlide.Core       (no UI) models, business layer (static classes), network, input, infrastructure
   MatCloud/              COPY of MatCloud's contract 1.20.0 (CloudApps.Glide, the general sync SyncContract, MatCloudClient, sign-in DTOs, CloudHandoff)
-  Models/                GlideEntity (+ Computer, ComputerInput, Pairing, PairingMethod, ComputerPlatform, ScreenEdge, SyncState), AppSettings (+ CloudSettings:
+  Models/                GlideEntity (+ Computer, ComputerInput, Pairing, PairingMethod, ComputerPlatform, ScreenEdge, SyncState), Transfer (TransferInfo, IncomingOffer), AppSettings (+ CloudSettings:
                          ComputerId, ComputerName, sharing, port, discovery, delay, corners, hide pointer, requests, TrustedComputers, secrets), BusinessException
   Business/              GlideEngine (connections, state, input), ComputerService (+ Arrangement), PairingService (decide, code, requests, trust, unpair),
+                         TransferService (offers, fetch/deliver, the stream, safe names, the queue),
                          DeviceIdentity (ECDSA P-256 of the installation, fingerprint, sign / verify; the private key in SecretService), GlideSyncItems,
                          SyncService, SettingsService, SecretService, AccessPolicy (LockConfiguration, DisableCloud, DisableUpdates, DisableNetwork),
                          SampleData, DataEvents, AutostartService, InstallService, InstallerOptions, UpdateService, MacAppBundle
@@ -123,20 +151,21 @@ src/ThixGlide.Core       (no UI) models, business layer (static classes), networ
   Input/                 IInputPlatform + IInputSink + NullInput + InputPlatforms, WindowsInput, MacInput, KeyMap, ScreenLayout (+ ScreenRect, EdgeCrossing)
   Infrastructure/        GlideStore (SQLite glide.db: Computer, Pairing), SettingsStore, TokenStore (DPAPI / Keychain), CloudClient, HttpClients, ProcessRunner,
                          AppPaths, AppInfo, AppClock, Log, ProblemReports
-  Platform/              FileSystemActions, WindowActivation, Windows/ShellLink, Mac/ObjC
+  Platform/              FileSystemActions (+ Reveal), DropFolder (the folder under a point), ClipboardChange, WindowActivation, Windows/ShellLink, Mac/ObjC
 src/ThixGlide            (Avalonia app)
   App / Program          start-up, setup mode, single instance, tray, sync, the engine (restart when sharing / port / discovery / pointer / name change),
-                         requests as dialogs, notifications when a computer comes or goes, AvaloniaClipboard (IClipboardBridge)
+                         requests as dialogs, notifications when a computer comes or goes or files arrived, AvaloniaClipboard (IClipboardBridge: text, files, image)
+  Drag/                  DragWindows (AvaloniaDragBridge = IDragBridge, CatcherWindow, CarriedBadge)
   MainWindow             MatTitleBar (in the middle where the mouse is: "Maus bei … – zurückholen" / "Teilen aus – einschalten"), MatNav: Übersicht, Computer,
-                         Kopplungen; foot: cloud state, version = About; IGlidePage.Refresh (F5); Ctrl/Cmd+1…3, +N pair, +, settings, +B fold
+                         Kopplungen, Übertragungen; foot: cloud state, version = About; IGlidePage.Refresh (F5); Ctrl/Cmd+1…4, +N pair, +, settings, +B fold
   Pages/                 OverviewPage (tiles, ArrangementView, found in the network, actions), ComputersPage (+ ComputerForm: Allgemein | Verbindung |
-                         Optionen | Sicherheit), PairingsPage (+ PairingDetails), SettingsPage (Allgemein | Teilen | Cloud | Updates | Erweitert), AboutPage
+                         Optionen | Sicherheit), PairingsPage (+ PairingDetails), TransfersPage (the queue), SettingsPage (Allgemein | Teilen | Cloud | Updates | Erweitert), AboutPage
   Controls/              ArrangementView (ONE code base: tiles, free places, bridges, drag and drop), ListToolbar, DataTable (+ Pager), PageLayout + FormFields,
                          ActionBar, IconLabel, InfoBar, FormErrors, StatTile, TilePanel, ChartPaint, DataColors
   Dialogs/               PairingDialogs (GlideDialog, PairDialog, PairingCodeDialog, PairingRequestDialog), ConfirmDialog, ProblemReportDialog
   Tray/ Setup/           TrayIcon (connected computers, Maus zurückholen, Computer koppeln …, Kopplungscode anzeigen …, Teilen aus/ein), ThixGlideSetup
   Texts                  the German words of the model values
-tests/ThixGlide.Tests    CoreTests, SyncTests, UiTests, PlatformTests; TestData, FakeCloud = MatCloud's general sync in memory
+tests/ThixGlide.Tests    CoreTests, TransferTests, SyncTests, UiTests, PlatformTests; TestData, FakeCloud = MatCloud's general sync in memory
 ```
 
 ## Conventions
@@ -146,7 +175,7 @@ tests/ThixGlide.Tests    CoreTests, SyncTests, UiTests, PlatformTests; TestData,
   (AccessPolicy, PairingService.Decide) live in the business layer. Errors are `BusinessException(message, field)`; forms show them at the
   `MatFormField` whose `FormErrors.Field` is that field (`PageLayout.ShowError` also switches to its tab). Network errors are
   `GlideConnectionException` (German message; `IsRefused` = the other side said no).
-- **Never log or sync a private key, a pairing code or the clipboard.** The private key lives in SecretService (DPAPI / Keychain).
+- **Never log or sync a private key, a pairing code, the clipboard or what transferred files contain** (the log counts files and bytes). The private key lives in SecretService (DPAPI / Keychain).
 - **Input hooks are fast:** a hook callback never waits for the network or the UI (links queue; the engine reads cached computers/settings).
 - **Relational rules** (SQLite): PascalCase tables/columns, key `Id` (64 bit), `CreateDate`, `CreateUserId`, `UpdateDate`, `UpdateUserId`,
   `UpdateState` (0 deleted, 1 created, 2 updated); `SyncId` is the GUID in the cloud; tombstones until the cloud has them.

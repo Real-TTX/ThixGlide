@@ -88,8 +88,11 @@ public sealed record Computer : GlideEntity
     /// <summary>Swap Ctrl and Cmd for this computer (a Windows keyboard on a Mac, or the other way round).</summary>
     public bool SwapControlAndCommand { get; init; }
 
-    /// <summary>The text of the clipboard goes along when the pointer glides to it (and comes back).</summary>
+    /// <summary>The clipboard goes along when the pointer glides to it (and comes back): text, an image, copied files.</summary>
     public bool ShareClipboard { get; init; } = true;
+
+    /// <summary>Files dragged over the edge go to it (and come from it): dropped where the button is let go.</summary>
+    public bool ShareFiles { get; init; } = true;
 
     [JsonIgnore]
     public bool HasKey => Fingerprint.Length > 0;
@@ -116,6 +119,8 @@ public sealed record ComputerInput
     public bool SwapControlAndCommand { get; init; }
 
     public bool ShareClipboard { get; init; } = true;
+
+    public bool ShareFiles { get; init; } = true;
 }
 
 /// <summary>How a pairing came about.</summary>

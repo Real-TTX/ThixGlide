@@ -17,21 +17,23 @@ using ThixGlide.Pages;
 namespace ThixGlide;
 
 /// <summary>
-/// The main window: Übersicht, Computer, Kopplungen, the settings and About in one window (DESK-03/04). The middle of the title bar shows where
+/// The main window: Übersicht, Computer, Kopplungen, Übertragungen, the settings and About in one window (DESK-03/04). The middle of the title bar shows where
 /// mouse and keyboard are – a click brings them back (while they are elsewhere) or switches sharing on and off. Closing the window only hides
-/// it: ThixGlide keeps running in the tray / menu bar. Keys: Ctrl/Cmd+1 … 3 the sections, +N pair a computer, +, settings, +B fold the menu, F5 refresh.
+/// it: ThixGlide keeps running in the tray / menu bar. Keys: Ctrl/Cmd+1 … 4 the sections, +N pair a computer, +, settings, +B fold the menu, F5 refresh.
 /// </summary>
 public partial class MainWindow : MatWindow
 {
     private readonly Lazy<OverviewPage> _overview = new(() => new OverviewPage());
     private readonly Lazy<ComputersPage> _computers = new(() => new ComputersPage());
     private readonly Lazy<PairingsPage> _pairings = new(() => new PairingsPage());
+    private readonly Lazy<TransfersPage> _transfers = new(() => new TransfersPage());
     private readonly Lazy<SettingsPage> _settings = new(() => new SettingsPage());
     private readonly Lazy<AboutPage> _about = new(() => new AboutPage());
     private readonly DispatcherTimer _sizeTimer = new() { Interval = TimeSpan.FromMilliseconds(600) };
     private readonly MatNavItem _navOverview;
     private readonly MatNavItem _navComputers;
     private readonly MatNavItem _navPairings;
+    private readonly MatNavItem _navTransfers;
     private readonly MatNavItem _navSettings;
 
     public MainWindow()
@@ -53,8 +55,9 @@ public partial class MainWindow : MatWindow
         _navOverview = new MatNavItem("dashboard", "Übersicht", $"{command}+1");
         _navComputers = new MatNavItem("monitor", "Computer", $"{command}+2");
         _navPairings = new MatNavItem("link", "Kopplungen", $"{command}+3");
+        _navTransfers = new MatNavItem("download", "Übertragungen", $"{command}+4");
         _navSettings = new MatNavItem("settings", "Einstellungen", $"{command}+,");
-        Sidebar.Items.AddRange([_navOverview, _navComputers, _navPairings]);
+        Sidebar.Items.AddRange([_navOverview, _navComputers, _navPairings, _navTransfers]);
         Sidebar.Settings = _navSettings;
         Sidebar.Version = AppInfo.Version;
         Sidebar.Channel = AppInfo.Channel;
@@ -137,6 +140,8 @@ public partial class MainWindow : MatWindow
 
     public PairingsPage PairingsPage => _pairings.Value;
 
+    public TransfersPage TransfersPage => _transfers.Value;
+
     public SettingsPage SettingsPage => _settings.Value;
 
     public object? CurrentPage => PageHost.Content;
@@ -181,6 +186,8 @@ public partial class MainWindow : MatWindow
     }
 
     public void ShowPairings() => Select(_navPairings, _pairings.Value);
+
+    public void ShowTransfers() => Select(_navTransfers, _transfers.Value);
 
     public void ShowSettings(string? tab = null)
     {
@@ -239,6 +246,7 @@ public partial class MainWindow : MatWindow
             Key.D1 => ShowOverview,
             Key.D2 => ShowComputers,
             Key.D3 => ShowPairings,
+            Key.D4 => ShowTransfers,
             Key.N when !AccessPolicy.IsConfigurationLocked => () => _ = PairAsync(),
             Key.OemComma => () => ShowSettings(),
             Key.B when !e.KeyModifiers.HasFlag(KeyModifiers.Shift) => ToggleSidebar,
@@ -264,6 +272,10 @@ public partial class MainWindow : MatWindow
         else if (item == _navPairings)
         {
             ShowPairings();
+        }
+        else if (item == _navTransfers)
+        {
+            ShowTransfers();
         }
         else
         {

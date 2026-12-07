@@ -28,6 +28,30 @@ internal static class FileSystemActions
         Process.Start(startInfo)?.Dispose();
     }
 
+    /// <summary>Shows a file or folder selected in its folder (Explorer, Finder).</summary>
+    public static void Reveal(string path)
+    {
+        if (ForTests is { } test)
+        {
+            test("reveal", path);
+            return;
+        }
+
+        if (OperatingSystem.IsWindows())
+        {
+            Process.Start(new ProcessStartInfo("explorer.exe") { Arguments = $"/select,\"{path}\"", UseShellExecute = false })?.Dispose();
+            return;
+        }
+
+        if (OperatingSystem.IsMacOS())
+        {
+            Process.Start(new ProcessStartInfo("/usr/bin/open") { ArgumentList = { "-R", path }, UseShellExecute = false })?.Dispose();
+            return;
+        }
+
+        Open(Path.GetDirectoryName(path) ?? path);
+    }
+
     /// <summary>Starts a program with its arguments (macOS: an app by name or bundle goes through "open -a").</summary>
     public static void Start(string program, string arguments)
     {

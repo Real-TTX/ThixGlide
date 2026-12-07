@@ -12,7 +12,15 @@ mit echter Maus. Bitte auf einem Mac prüfen:
 4. **Windows → Mac:** vom PC aus hinübergleiten: Zeiger, Tippen (deutsches Layout: Umlaute, @ mit Alt Gr ↔ Option), Doppelklick im Finder,
    Ziehen eines Fensters, Rechtsklick, Scrollen, Strg+C mit Tausch als Cmd+C.
 5. **Zurück:** über den Rand zurück und mit Strg+Alt+Esc (am Mac: Ctrl+Option+Esc).
-6. **Zwischenablage:** Text am PC kopieren, hinübergleiten, am Mac einfügen – und umgekehrt.
+6. **Zwischenablage:** Text am PC kopieren, hinübergleiten, am Mac einfügen – und umgekehrt. Ebenso ein Bild (Bildschirmfoto in die
+   Zwischenablage) und Dateien (im Finder Cmd+C, drüben einfügen; im Explorer Strg+C, im Finder Cmd+V).
+6a. **Dateien ziehen Mac → PC:** im Finder Dateien greifen und mit gedrückter Taste über den Rand zum PC ziehen. Am Rand muss kurz das
+   ThixGlide-Kästchen „Zu „PC“ ziehen“ unter dem Zeiger erscheinen (es fängt das Ziehen; liegt es nicht unter dem Zeiger, stimmt die
+   Umrechnung Punkte → Pixel nicht – bitte mit Bildschirmfoto melden). Am PC über dem Desktop bzw. einem Explorer-Ordner loslassen: die
+   Dateien landen dort, „Übertragungen“ zeigt den Fortschritt; am Mac darf im Finder nichts verschoben oder kopiert werden.
+6b. **Dateien ziehen PC → Mac:** vom PC aus Dateien über den Rand ziehen, am Mac über dem Schreibtisch loslassen (→ Schreibtisch), über
+   einem Finder-Fenster (→ dessen Ordner; macOS fragt einmal, ob ThixGlide den Finder steuern darf), sonst → Downloads.
+6c. **Mit der Maus des PCs am Mac** eine Datei im Finder greifen und über den Rand zum PC ziehen, dort loslassen.
 7. **Menüleiste:** das Symbol (Vorlage, hell/dunkel), das Menü (verbundene Computer, Maus zurückholen, Koppeln, Teilen aus/ein).
 8. **Nach einem Update:** fragt macOS die Bedienungshilfen neu ab (Ad-hoc-Signatur), bitte notieren.
 

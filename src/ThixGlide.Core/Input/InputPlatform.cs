@@ -21,6 +21,9 @@ public interface IInputSink
     /// </summary>
     void OnLocalMove(int x, int y, int dx, int dy);
 
+    /// <summary>A button of this computer while it is not captured (a drag may begin or end here).</summary>
+    void OnLocalButton(PointerButton button, bool down);
+
     /// <summary>The pointer moved by (dx, dy) while captured.</summary>
     void OnCapturedMove(int dx, int dy);
 

@@ -178,6 +178,50 @@ public sealed class UiTests
     }
 
     [AvaloniaFact]
+    public void The_transfers_list_shows_what_went_where_and_how_far_and_clears_the_finished_ones()
+    {
+        using var data = new TestData();
+        SampleData.Create();
+        var window = Open();
+        window.KeyPressQwerty(PhysicalKey.Digit4, CommandModifier);
+        Settle(window);
+        var page = Assert.IsType<TransfersPage>(window.CurrentPage);
+        Assert.Equal(5, page.Table.Items.Count);
+        var texts = TextsOf(page);
+        Assert.Contains("von MacBook Air · auf den Desktop", texts);
+        Assert.Contains("von Surface · in „Projekte“", texts);
+        Assert.Contains("an MacBook Air", texts);
+        Assert.Contains("Bild aus der Zwischenablage", texts);
+        Assert.Contains("48 Dateien (Urlaub 2026 …)", texts);
+        Assert.Contains("Fehler: „Surface“ antwortet nicht mehr.", texts);
+        Assert.Contains(texts, text => text == "45 % · 80,0 MB von 178 MB");
+        Assert.Contains("5 Übertragungen · 1 laufen", texts);
+        Save(window, "transfers");
+
+        // the filter: those with an error
+        page.Toolbar.FilterIndex = 4;
+        Settle(window);
+        Assert.Single(page.Table.Items);
+        page.Toolbar.FilterIndex = 0;
+        Settle(window);
+
+        // a clipboard image has no folder to show; the running one can be stopped
+        page.Table.SelectedItem = page.Transfers.First(transfer => transfer.Kind == TransferKind.ClipboardImage);
+        Settle(window);
+        Assert.False(page.RevealButton.IsEnabled);
+        Assert.False(page.CancelButton.IsEnabled);
+        page.Table.SelectedItem = page.Transfers.First(transfer => transfer.State == TransferState.Running);
+        Settle(window);
+        Assert.True(page.CancelButton.IsEnabled);
+
+        // the finished ones go from the list (the files stay): the running one is left
+        Click(page.ClearButton);
+        Settle(window);
+        Assert.Equal(TransferState.Running, Assert.IsType<TransferInfo>(Assert.Single(page.Table.Items)).State);
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public void The_dialogs_of_pairing_check_their_fields_show_the_code_and_answer_a_request()
     {
         using var data = new TestData();
@@ -271,7 +315,7 @@ public sealed class UiTests
         foreach (var theme in new[] { Avalonia.Styling.ThemeVariant.Light, Avalonia.Styling.ThemeVariant.Dark })
         {
             Application.Current!.RequestedThemeVariant = theme;
-            foreach (var (key, page) in new (Key, Type)[] { (Key.D1, typeof(OverviewPage)), (Key.D2, typeof(ComputersPage)), (Key.D3, typeof(PairingsPage)) })
+            foreach (var (key, page) in new (Key, Type)[] { (Key.D1, typeof(OverviewPage)), (Key.D2, typeof(ComputersPage)), (Key.D3, typeof(PairingsPage)), (Key.D4, typeof(TransfersPage)) })
             {
                 window.KeyPressQwerty(PhysicalKey.Digit1 + (key - Key.D1), CommandModifier);
                 Settle(window);

@@ -36,6 +36,10 @@ internal sealed class TestData : IDisposable
         DiscoveryService.ClearForTests();
         ProcessRunner.ForTests = (_, _) => new ProcessResult(0, "", "");
         ComputerService.UseLocalAddressesForTests(() => ["192.168.178.20", "ANNA-PC"]);
+        DropFolder.ForTests = (_, _) => Path.Combine(Folder, "Desktop"); // never the real screen, desktop or Downloads
+        TransferService.DefaultFolderForTests = Path.Combine(Folder, "Downloads");
+        TransferService.Seed([]);
+        GlideEngine.Drag = null;
         InputPlatforms.UseForTests(() => Input);
         AppInfo.Pin("1.0.0", "release", 1, "ANNA-PC");
     }
@@ -57,6 +61,10 @@ internal sealed class TestData : IDisposable
         AccessPolicy.UsePolicyReaderForTests(null);
         ComputerService.UseLocalAddressesForTests(null);
         InputPlatforms.UseForTests(null);
+        DropFolder.ForTests = null;
+        TransferService.DefaultFolderForTests = null;
+        TransferService.Seed([]);
+        GlideEngine.Drag = null;
         PairingService.ResetForTests();
         DiscoveryService.ClearForTests();
         TokenStore.UseMemoryForTests(false);

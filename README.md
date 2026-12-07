@@ -13,7 +13,13 @@ Zwischenablage. Zurück geht es genauso, oder jederzeit mit **Strg+Alt+Esc**.
 - **Windows ↔ Mac:** die Tasten gehen nach ihrem Platz auf der Tastatur hinüber (das Tastaturlayout des Ziel-Computers gilt); **Strg und Cmd
   tauschen** pro Computer, damit Kopieren Strg+C bleibt. Doppelklicks, Ziehen mit gedrückter Taste, Zurück/Vor-Tasten und das seitliche Mausrad
   kommen mit.
-- **Zwischenablage:** kopierter Text geht mit der Maus hinüber und kommt mit ihr zurück (pro Computer ausschaltbar).
+- **Dateien ziehen:** Dateien und Ordner mit gedrückter Maustaste über den Rand ziehen und drüben loslassen – erst beim Loslassen werden
+  sie übertragen, und zwar **dorthin, wo du loslässt**: auf den Desktop, in den offenen Explorer- bzw. Finder-Ordner unter dem Zeiger, sonst
+  in „Downloads“. Am Zeiger drüben steht, was du trägst. Das geht in beide Richtungen (auch mit der Maus des anderen Computers) und über
+  eine eigene verschlüsselte Verbindung, damit der Zeiger nie hinter einer großen Datei wartet.
+- **Übertragungen:** eine Warteschlange aller Uploads und Downloads mit Fortschritt, Ziel, Abbrechen und „Im Ordner zeigen“.
+- **Zwischenablage:** kopierter Text, ein kopiertes **Bild** und kopierte **Dateien** (bis 200 MB) gehen mit der Maus hinüber und kommen mit
+  ihr zurück – drüben einfach einfügen (pro Computer ausschaltbar, Dateien ziehen ebenso).
 - **Einmal koppeln:** mit der **IP-Adresse** (oder dem Namen im Netzwerk) – der andere Computer **fragt einmal nach**, beide zeigen denselben
   sechsstelligen Vergleichscode – oder mit dem **Kopplungscode**, den der andere Computer anzeigt (sechs Ziffern, fünf Minuten, einmal gültig):
   dann ohne Rückfrage. Computer im selben Netzwerk **finden sich von selbst** (UDP): **„Kopplung anfordern“** (auch per Rechtsklick auf den
@@ -48,9 +54,11 @@ Zwischenablage. Zurück geht es genauso, oder jederzeit mit **Strg+Alt+Esc**.
 |---|---|
 | ![Sechs Ziffern, fünf Minuten](docs/images/dialog-code-dark.png) | ![Erlauben oder ablehnen](docs/images/dialog-request-dark.png) |
 
-| Teilen | Einstellungen |
+| Übertragungen | Dateien ziehen |
 |---|---|
-| ![Anfragen, Sichtbarkeit, Zeiger, Verzögerung, Ecken, Port](docs/images/main-sharing-light.png) | ![Autostart, Name, Erscheinungsbild](docs/images/main-settings-dark.png) |
+| ![Uploads und Downloads mit Fortschritt und Ziel](docs/images/main-transfers-light.png) | ![Am Rand: was mitgeht – drüben am Zeiger: was du trägst](docs/images/drag-catcher-light.png)<br>![](docs/images/drag-badge-light.png) |
+
+$1
 
 ## Installieren
 
@@ -69,7 +77,8 @@ der Port ist einstellbar.
 3. Auf dem Desktop-PC: unter „Im Netzwerk gefunden“ beim Notebook auf **„Kopplung anfordern“** (oder Rechtsklick) – das Notebook fragt einmal
    nach, beide zeigen denselben Vergleichscode. Oder **Mit Code …** / **Computer koppeln …** mit der Adresse und dem Kopplungscode.
 4. In der **Anordnung** das Notebook dorthin ziehen, wo es auf dem Tisch steht – das Notebook übernimmt die Anordnung von selbst.
-5. Mit dem Zeiger über den Rand fahren.
+5. Mit dem Zeiger über den Rand fahren. Dateien nimmst du mit, indem du sie mit gedrückter Maustaste über den Rand ziehst und drüben
+   loslässt.
 
 Ohne Code fragt der andere Computer einmal nach („Erlauben“) – vergleiche dabei den sechsstelligen Code auf beiden Bildschirmen.
 

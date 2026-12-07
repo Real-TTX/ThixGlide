@@ -178,6 +178,14 @@ internal static class SelfTest
             });
         }
 
+        await Check("files: names and the folder under the pointer", () =>
+        {
+            Ensure(TransferService.SafeName("a:b.txt") == "a_b.txt" && TransferService.SafeName("..") is null, "names not made safe");
+            // the desktop or whatever lies at 1, 1 – the shell's window list without built-in COM must not throw in the trimmed program
+            _ = Core.Platform.DropFolder.At(1, 1);
+            return Task.FromResult("");
+        });
+
         await Check("windows and bindings", async () =>
         {
             var window = new MainWindow();
@@ -194,6 +202,13 @@ internal static class SelfTest
             window.ShowPairings();
             await Settle();
             Ensure(window.PairingsPage.Table.Items.Count == 2, "pairings not listed");
+            window.ShowTransfers();
+            await Settle();
+            Ensure(window.TransfersPage.Table.Items.Count == 5, "transfers not listed");
+            var catcher = new Drag.CatcherWindow { Text = "Selbsttest" };
+            catcher.ShowAt(10, 10);
+            await Settle();
+            catcher.Close();
             window.ShowSettings(Pages.SettingsPage.SharingTab);
             await Settle();
             var dialog = new Dialogs.PairingRequestDialog(SampleData.Request());
@@ -244,6 +259,10 @@ internal static class SelfTest
     private sealed class QuietSink : IInputSink
     {
         public void OnLocalMove(int x, int y, int dx, int dy)
+        {
+        }
+
+        public void OnLocalButton(PointerButton button, bool down)
         {
         }
 

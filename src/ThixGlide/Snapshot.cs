@@ -42,8 +42,8 @@ internal static class Snapshot
     [
         "setup-welcome", "setup-options", "setup-progress", "setup-finish", "setup-update", "setup-uninstall",
         "main-overview", "main-computers", "main-computer", "main-computer-security", "main-pairings", "main-pairing",
-        "main-settings", "main-sharing", "main-cloud", "main-cloud-code", "main-about", "main-folded",
-        "dialog-pair", "dialog-pair-waiting", "dialog-code", "dialog-request", "toast",
+        "main-transfers", "main-settings", "main-sharing", "main-cloud", "main-cloud-code", "main-about", "main-folded",
+        "dialog-pair", "dialog-pair-waiting", "dialog-code", "dialog-request", "toast", "drag-catcher", "drag-badge",
     ];
 
     /// <summary>Every file a snapshot writes (the tray icons are the same in both themes).</summary>
@@ -124,6 +124,7 @@ internal static class Snapshot
                 RenderMainWindow(folder, theme, report);
                 RenderDialogs(folder, theme, report);
                 RenderToast(folder, theme, report);
+                RenderDragWindows(folder, theme, report);
             }
 
             RenderTrayIcons(folder, report);
@@ -223,6 +224,7 @@ internal static class Snapshot
                          window.ShowPairings();
                          window.PairingsPage.ShowDetails(window.PairingsPage.Pairings.OrderByDescending(pairing => pairing.Method).First());
                      }),
+                     ("transfers", window.ShowTransfers),
                  })
         {
             show();
@@ -308,6 +310,23 @@ internal static class Snapshot
         Save(toast, folder, $"toast-{theme}.png", report);
         toast.Close();
         Settle(toast);
+    }
+
+    /// <summary>The windows of dragging files: the catcher at the edge (files dragged towards the MacBook) and the badge at the pointer there.</summary>
+    private static void RenderDragWindows(string folder, string theme, SnapshotReport report)
+    {
+        var catcher = new Drag.CatcherWindow { Text = "3 Dateien bei „MacBook Air“ – dort loslassen" };
+        catcher.Show();
+        Settle(catcher, waitLonger: true);
+        Save(catcher, folder, $"drag-catcher-{theme}.png", report);
+        catcher.Close();
+
+        var badge = new Drag.CarriedBadge { Text = "„Präsentation.key“ von Surface – loslassen zum Ablegen" };
+        badge.Show();
+        Settle(badge, waitLonger: true);
+        Save(badge, folder, $"drag-badge-{theme}.png", report);
+        badge.Close();
+        Settle(badge);
     }
 
     /// <summary>The tray / menu bar icons at 64 px, as MatDesktop draws them (TRAY-02): the mark with the green dot – and on macOS the template image.</summary>

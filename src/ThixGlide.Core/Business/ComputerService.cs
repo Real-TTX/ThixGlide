@@ -70,6 +70,7 @@ public static class ComputerService
             IsEnabled = input.IsEnabled,
             SwapControlAndCommand = input.SwapControlAndCommand,
             ShareClipboard = input.ShareClipboard,
+            ShareFiles = input.ShareFiles,
             CreateDate = now,
             UpdateDate = now,
         }, all);
@@ -103,6 +104,7 @@ public static class ComputerService
             IsEnabled = IsSelf(computer) || input.IsEnabled,
             SwapControlAndCommand = input.SwapControlAndCommand,
             ShareClipboard = input.ShareClipboard,
+            ShareFiles = input.ShareFiles,
             UpdateDate = AppClock.Stamp(),
         }, List());
         Save(changed);
@@ -364,6 +366,7 @@ public static class ComputerService
                 Description = fromCloud.Description,
                 SwapControlAndCommand = fromCloud.SwapControlAndCommand,
                 ShareClipboard = fromCloud.ShareClipboard,
+                ShareFiles = fromCloud.ShareFiles,
                 UpdateDate = updatedAt,
             }, SyncState.Synced);
             DataEvents.Raise(EntityKind.Computer, own.Id, isRemote: true);
@@ -408,6 +411,7 @@ public static class ComputerService
         IsEnabled = computer.IsEnabled,
         SwapControlAndCommand = computer.SwapControlAndCommand,
         ShareClipboard = computer.ShareClipboard,
+        ShareFiles = computer.ShareFiles,
     };
 
     /// <summary>Addresses as typed: lines, commas or spaces; "host:port" keeps the host; duplicates and blanks go.</summary>

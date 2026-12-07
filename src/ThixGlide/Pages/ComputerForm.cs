@@ -35,7 +35,8 @@ public sealed class ComputerForm : UserControl
     private readonly NumericUpDown _port = new() { Minimum = SettingsService.MinPort, Maximum = SettingsService.MaxPort, FormatString = "0", MinWidth = 140 };
     private readonly TextBlock _connection = new() { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
     private readonly CheckBox _swap = FormFields.Check("Strg und Cmd tauschen");
-    private readonly CheckBox _clipboard = FormFields.Check("Zwischenablage mitnehmen (Text)");
+    private readonly CheckBox _clipboard = FormFields.Check("Zwischenablage mitnehmen (Text, Bilder, Dateien)");
+    private readonly CheckBox _files = FormFields.Check("Dateien über den Rand ziehen");
     private readonly SelectableTextBlock _fingerprint = new();
     private readonly TextBlock _pairing = new() { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
     private readonly Button _unpairButton = PageLayout.Button("x-circle", "Kopplung entfernen");
@@ -80,7 +81,10 @@ public sealed class ComputerForm : UserControl
         var options = FormFields.Column(
             FormFields.Field("Tastatur", _swap, nameof(ComputerInput.SwapControlAndCommand),
                 "Für eine Windows-Tastatur an einem Mac (oder umgekehrt): Strg wirkt dort als Cmd – Kopieren bleibt Strg+C."),
-            FormFields.Field("Zwischenablage", _clipboard, nameof(ComputerInput.ShareClipboard), "Kopierter Text geht mit, wenn die Maus hinübergleitet, und kommt mit zurück."));
+            FormFields.Field("Zwischenablage", _clipboard, nameof(ComputerInput.ShareClipboard),
+                $"Kopierter Text, ein Bild oder kopierte Dateien (zusammen bis {TransferService.MaxClipboardBytes / 1_000_000} MB) gehen mit, wenn die Maus hinübergleitet, und kommen mit zurück."),
+            FormFields.Field("Dateien", _files, nameof(ComputerInput.ShareFiles),
+                "Dateien mit gedrückter Maustaste über den Rand ziehen: Beim Loslassen werden sie übertragen – auf den Desktop oder in den Ordner unter dem Zeiger, sonst in „Downloads“. Der Fortschritt steht unter „Übertragungen“."));
         _unpairButton.Click += async (_, _) => await UnpairAsync();
         var security = FormFields.Column(
             FormFields.Field("Fingerabdruck des Schlüssels", _fingerprint, "Fingerprint", "Derselbe Fingerabdruck steht auf dem anderen Computer unter Einstellungen › Erweitert."),
@@ -151,6 +155,7 @@ public sealed class ComputerForm : UserControl
         _port.Value = input.Port;
         _swap.IsChecked = input.SwapControlAndCommand;
         _clipboard.IsChecked = input.ShareClipboard;
+        _files.IsChecked = input.ShareFiles;
         _title.Text = computer is null ? "Computer hinzufügen" : computer.Name;
         _subtitle.Text = computer is null
             ? "Nur mit seiner Adresse – gekoppelt wird er bei der ersten Verbindung (er fragt dann einmal nach). Schneller: „Computer koppeln …“ mit seinem Code."
@@ -186,6 +191,7 @@ public sealed class ComputerForm : UserControl
         IsEnabled = _enabled.IsChecked == true,
         SwapControlAndCommand = _swap.IsChecked == true,
         ShareClipboard = _clipboard.IsChecked == true,
+        ShareFiles = _files.IsChecked == true,
     };
 
     public Computer? Save()

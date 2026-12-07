@@ -5,6 +5,7 @@ using ThixGlide.Core.Infrastructure;
 using ThixGlide.Core.Input;
 using ThixGlide.Core.Models;
 using ThixGlide.Core.Network;
+using ThixGlide.Core.Platform;
 
 namespace ThixGlide.Core.Business;
 
@@ -30,12 +31,48 @@ public sealed record GlideStatus(bool IsRunning, GlideMode Mode, Guid? ActiveCom
     public static GlideStatus Stopped { get; } = new(false, GlideMode.Local, null, "", [], null);
 }
 
-/// <summary>The clipboard of the app (Avalonia's), for the text that goes along with the mouse.</summary>
+/// <summary>The clipboard of the app (Avalonia's), for what goes along with the mouse: text, copied files, an image.</summary>
 public interface IClipboardBridge
 {
     Task<string?> GetTextAsync();
 
     Task SetTextAsync(string text);
+
+    /// <summary>Copied files and folders (local paths; null: none).</summary>
+    Task<IReadOnlyList<string>?> GetFilesAsync() => Task.FromResult<IReadOnlyList<string>?>(null);
+
+    /// <summary>An image of the clipboard as PNG (null: no image).</summary>
+    Task<byte[]?> GetImageAsync() => Task.FromResult<byte[]?>(null);
+
+    Task SetFilesAsync(IReadOnlyList<string> paths) => Task.CompletedTask;
+
+    Task SetImageAsync(string pngFile) => Task.CompletedTask;
+
+    /// <summary>A number that changes whenever the clipboard changes (0: unknown – then everything goes every time).</summary>
+    long ChangeCount => 0;
+}
+
+/// <summary>
+/// The windows of dragging files (the app's). The <b>catcher</b>: a small window under the pointer at an edge – a drag of files over it tells
+/// which files; it stays under the parked pointer while the mouse is elsewhere, so the drag of this computer goes on over it and lands on it
+/// when the button is let go elsewhere. The <b>badge</b>: next to the pointer of a computer the files were carried to.
+/// </summary>
+public interface IDragBridge
+{
+    /// <summary>Shows the catcher under (x, y): the files a drag brings over it (local paths), or null after <paramref name="timeout"/>.</summary>
+    Task<IReadOnlyList<string>?> CatchAsync(int x, int y, string text, TimeSpan timeout);
+
+    /// <summary>The drag of this computer goes on over the catcher at (x, y) while the mouse is elsewhere.</summary>
+    void Hold(int x, int y, string text);
+
+    /// <summary>The files were let go elsewhere: the catcher takes the drop of this computer (button up over it), then hides.</summary>
+    void Finish();
+
+    /// <summary>The drag goes on here (the mouse came home): the catcher hides at once.</summary>
+    void Hide();
+
+    /// <summary>The files another computer's pointer carries here: a badge next to (x, y) – null hides it.</summary>
+    void ShowCarried(string? text, int x, int y);
 }
 
 /// <summary>
@@ -95,10 +132,40 @@ public static class GlideEngine
     private static IReadOnlyList<Computer> _computers = [];
     private static Computer? _self;
 
+    /// <summary>The left button of this computer's own mouse is down (not captured): a drag may be going on here.</summary>
+    private static bool _localLeftDown;
+
+    /// <summary>While receiving: the left button of the mouse that is here is down (a drag on this computer, done with that mouse).</summary>
+    private static bool _remoteLeftDown;
+
+    /// <summary>A catcher is out at an edge of this computer (one at a time).</summary>
+    private static bool _catching;
+
+    /// <summary>The files of a drag on this computer while the pointer is elsewhere: offered, held over the catcher until the button goes up.</summary>
+    private static OfferSummary? _carried;
+
+    /// <summary>Files another computer's pointer brought here (or this computer's mouse brought home): fetched when the left button goes up.</summary>
+    private static IncomingOffer? _incoming;
+
+    /// <summary><see cref="_incoming"/> came home with this computer's own mouse: its button goes up here (a local event).</summary>
+    private static bool _incomingHome;
+
+    /// <summary>The change count of the clipboard right after another computer filled it (it is not sent back).</summary>
+    private static long _clipboardFromRemote;
+
+    /// <summary>The change count of the clipboard whose files or image went to a computer (they are not sent again).</summary>
+    private static readonly ConcurrentDictionary<Guid, long> ClipboardSentTo = new();
+
+    /// <summary>How long a catcher waits for a drag of files.</summary>
+    private static readonly TimeSpan CatchTimeout = TimeSpan.FromMilliseconds(700);
+
     static GlideEngine() => ComputerService.ArrangementChanged += (_, _) => ShareArrangement();
 
-    /// <summary>The app's clipboard (null: the text does not travel).</summary>
+    /// <summary>The app's clipboard (null: nothing of the clipboard travels).</summary>
     public static IClipboardBridge? Clipboard { get; set; }
+
+    /// <summary>The app's windows of dragging files (null: files are not dragged over the edge).</summary>
+    public static IDragBridge? Drag { get; set; }
 
     /// <summary>Raised when <see cref="Status"/> changes (any thread).</summary>
     public static event EventHandler<GlideStatus>? StatusChanged;
@@ -164,6 +231,9 @@ public static class GlideEngine
             _active = null;
             _disarmedEdge = null;
             _localMoved = 0;
+            _localLeftDown = _remoteLeftDown = _catching = _incomingHome = false;
+            _carried = null;
+            _incoming = null;
         }
 
         var token = _stop.Token;
@@ -288,6 +358,7 @@ public static class GlideEngine
             link.Send(GlideMessage.Simple(MessageKind.Release));
         }
 
+        DropCarried();
         if (_input is { } input)
         {
             input.IsCapturing = false;
@@ -296,6 +367,57 @@ public static class GlideEngine
         }
 
         Raise();
+    }
+
+    /// <summary>A connection of its own for files to or from <paramref name="peer"/> (its handshake done, the same key as the link).</summary>
+    internal static async Task<(FrameStream Frames, TcpClient Client)> DialTransferAsync(PeerInfo peer, string purpose, CancellationToken token)
+    {
+        var client = new TcpClient(AddressFamily.InterNetwork);
+        try
+        {
+            using (var connectTimeout = CancellationTokenSource.CreateLinkedTokenSource(token))
+            {
+                connectTimeout.CancelAfter(TimeSpan.FromSeconds(4));
+                try
+                {
+                    await client.ConnectAsync(peer.Address, peer.Port > 0 ? peer.Port : GlideProtocol.DefaultPort, connectTimeout.Token);
+                }
+                catch (OperationCanceledException) when (!token.IsCancellationRequested)
+                {
+                    throw new TimeoutException();
+                }
+            }
+
+            client.NoDelay = true;
+            var frames = new FrameStream(client.GetStream());
+            using var handshakeTimeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+            handshakeTimeout.CancelAfter(TimeSpan.FromSeconds(15));
+            var (other, _, _) = await GlideHandshake.CallAsync(frames, OwnHello() with { Purpose = purpose }, peer.Address, null, null, handshakeTimeout.Token);
+            if (!string.Equals(other.Fingerprint, peer.Fingerprint, StringComparison.OrdinalIgnoreCase))
+            {
+                frames.Dispose();
+                throw new GlideConnectionException($"Unter der Adresse von „{peer.Name}“ antwortet ein anderer Computer.");
+            }
+
+            return (frames, client);
+        }
+        catch
+        {
+            client.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>Sends a message to a connected computer (false: not connected).</summary>
+    internal static bool SendMessage(Guid computerId, GlideMessage message)
+    {
+        if (!Links.TryGetValue(computerId, out var link) || link.IsClosed)
+        {
+            return false;
+        }
+
+        link.Send(message);
+        return true;
     }
 
     /// <summary>
@@ -513,7 +635,15 @@ public static class GlideEngine
 
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
             timeout.CancelAfter(GlideHandshake.RequestTimeout + TimeSpan.FromSeconds(20));
-            var peer = await GlideHandshake.AnswerAsync(frames, OwnHello(), address, PairingService.Decide, timeout.Token);
+            var peer = await GlideHandshake.AnswerAsync(frames, OwnHello(), address, caller => caller.Peer.Purpose is null ? PairingService.Decide(caller) : DecideTransfer(caller),
+                timeout.Token);
+            if (peer.Purpose is not null)
+            {
+                // a connection for files: it never becomes the link, and never asks the person
+                _ = Task.Run(() => TransferService.ServeAsync(peer, frames, client), CancellationToken.None);
+                return;
+            }
+
             ComputerService.RecordPeer(peer);
             Adopt(new GlideLink(peer, frames, client, isOutgoing: false));
         }
@@ -530,6 +660,15 @@ public static class GlideEngine
     }
 
     private static void Trust(PeerInfo peer, PairingMethod method) => PairingService.Trust(peer, method);
+
+    /// <summary>A connection for files: only from a paired computer that is connected now, and only while sharing is on – no request, no code.</summary>
+    private static CallerDecision DecideTransfer(IncomingCaller caller)
+    {
+        var peer = caller.Peer;
+        var allowed = _running && SettingsService.Get().IsSharingEnabled && PairingService.IsTrusted(peer.Fingerprint) && IsConnected(peer.ComputerId)
+                      && peer.Purpose is TransferPurpose.Fetch or TransferPurpose.Deliver;
+        return new CallerDecision(allowed ? new Verdict(VerdictOutcome.Accepted) : new Verdict(VerdictOutcome.Refused, "Dateien nur zwischen verbundenen, gekoppelten Computern."));
+    }
 
     /// <summary>Keeps an established connection (closing a duplicate) and listens to it.</summary>
     private static void Adopt(GlideLink link)
@@ -618,9 +757,11 @@ public static class GlideEngine
             else
             {
                 _input?.ReleaseAll();
+                FinishCarried();
             }
         }
 
+        ForgetIncoming(link.Peer.ComputerId);
         Log.Info($"{link.Peer.Name} disconnected: {reason}");
         Disconnected?.Invoke(null, (InfoOf(link), reason));
         Raise();
@@ -656,6 +797,11 @@ public static class GlideEngine
 
             case MessageKind.Button when IsReceivingFrom(from):
                 input.Button(message.Button, message.Down);
+                if (message.Button == PointerButton.Left)
+                {
+                    OnRemoteLeft(link, message.Down);
+                }
+
                 break;
 
             case MessageKind.Wheel when IsReceivingFrom(from):
@@ -667,7 +813,19 @@ public static class GlideEngine
                 break;
 
             case MessageKind.Clipboard when message.Text is { Length: > 0 } text && SharesClipboardWith(from):
-                _ = Clipboard?.SetTextAsync(text);
+                _ = PutOnClipboardAsync(clipboard => clipboard.SetTextAsync(text));
+                break;
+
+            case MessageKind.Files when SharesFilesWith(from):
+                OnFilesOffered(link, message);
+                break;
+
+            case MessageKind.ClipboardFiles or MessageKind.ClipboardImage when SharesClipboardWith(from) && Clipboard is not null:
+                OnClipboardOffered(link, message);
+                break;
+
+            case MessageKind.FilesWanted:
+                TransferService.Deliver(link.Peer, message.Offer);
                 break;
 
             case MessageKind.Arrangement when message.Places is { } places:
@@ -718,6 +876,9 @@ public static class GlideEngine
                 _leaveEdge = null;
                 _localMoved = 0;
                 _disarmedEdge = null;
+                _remoteLeftDown = false;
+                _incoming = null;
+                _incomingHome = false;
             }
         }
 
@@ -727,8 +888,10 @@ public static class GlideEngine
             return;
         }
 
+        Drag?.ShowCarried(null, 0, 0);
         if (input.IsCapturing)
         {
+            DropCarried();
             input.IsCapturing = false;
         }
 
@@ -781,6 +944,9 @@ public static class GlideEngine
         {
             Log.Info($"{link.Peer.Name} took its mouse back");
             input.ReleaseAll();
+            // a drag here, done with that mouse and carried to it: the button that went up just now lands on the catcher
+            FinishCarried();
+            ForgetIncoming(from);
             _ = SendClipboardAsync(link);
             Raise();
             return;
@@ -788,6 +954,7 @@ public static class GlideEngine
 
         if (givenBack)
         {
+            DropCarried();
             input.IsCapturing = false;
             Log.Info($"{link.Peer.Name} gave the mouse back: its own mouse moved there");
             Raise();
@@ -816,6 +983,8 @@ public static class GlideEngine
 
         bool sendLeave;
         bool log;
+        bool catchFiles;
+        IncomingOffer? carried;
         lock (Gate)
         {
             _pointer = point;
@@ -823,6 +992,10 @@ public static class GlideEngine
             _leaveEdge = left?.Edge;
             log = _movesLogged < 3;
             _movesLogged++;
+            // a drag on this computer, done with the mouse that is here, goes past the edge: which files? (they go to that mouse's computer)
+            catchFiles = sendLeave && _remoteLeftDown && !_catching && _carried is null && Drag is not null;
+            _catching |= catchFiles;
+            carried = _incoming;
         }
 
         if (log)
@@ -830,11 +1003,75 @@ public static class GlideEngine
             Log.Info($"Move {dx},{dy} → {point.X},{point.Y} (pointer {input.PointerState})");
         }
 
-        if (sendLeave && left is { } crossing)
+        if (carried is not null && point != position)
         {
-            Log.Info($"The pointer went past the {crossing.Edge.ToString().ToLowerInvariant()} edge at {crossing.Fraction:0.00}: {link.Peer.Name} decides");
-            link.Send(GlideMessage.Leave(crossing.Edge, crossing.Fraction));
+            Drag?.ShowCarried(CarriedText(carried, link.Peer.Name), point.X, point.Y);
         }
+
+        if (!sendLeave || left is not { } crossing)
+        {
+            return;
+        }
+
+        Log.Info($"The pointer went past the {crossing.Edge.ToString().ToLowerInvariant()} edge at {crossing.Fraction:0.00}: {link.Peer.Name} decides");
+        if (!catchFiles || !SharesFilesWith(link.Peer.ComputerId))
+        {
+            if (catchFiles)
+            {
+                lock (Gate)
+                {
+                    _catching = false;
+                }
+            }
+
+            link.Send(GlideMessage.Leave(crossing.Edge, crossing.Fraction));
+            return;
+        }
+
+        // Leave waits for the catcher: the files are offered first, so the computer of the mouse knows them when it decides
+        _ = Task.Run(async () =>
+        {
+            var offer = await CatchAsync(input, point.X, point.Y, crossing.Edge, $"Dateien zu „{link.Peer.Name}“ ziehen", link.Peer.ComputerId, nudge: true);
+            bool still;
+            lock (Gate)
+            {
+                _catching = false;
+                // still pressed against that edge with that mouse here (else the pointer came back in meanwhile: no Leave)
+                still = _mode == GlideMode.Receiving && _active == link.Peer.ComputerId && _leaveEdge == crossing.Edge;
+                if (offer is not null && !_remoteLeftDown)
+                {
+                    TransferService.Withdraw(offer.Id);
+                    offer = null;
+                }
+
+                if (offer is not null && still)
+                {
+                    _carried = offer;
+                }
+            }
+
+            if (!still || offer is null)
+            {
+                if (offer is not null)
+                {
+                    TransferService.Withdraw(offer.Id);
+                }
+
+                Drag?.Hide();
+                if (!still)
+                {
+                    return;
+                }
+            }
+            else
+            {
+                link.Send(GlideMessage.OfferOf(MessageKind.Files, offer.Id, offer.FileCount, offer.TotalBytes, offer.Title));
+                Drag?.Hold(point.X, point.Y, $"{FilesText(offer.FileCount, offer.Title)} bei „{link.Peer.Name}“ – dort loslassen");
+                Log.Info($"A drag of {offer.FileCount} files here went past the edge: offered to {link.Peer.Name}");
+            }
+
+            link.Send(GlideMessage.Leave(crossing.Edge, crossing.Fraction));
+        });
     }
 
     /// <summary>The screens of a desktop for the protocol: "1920×1080 at 0,0 + 2560×1440 at 1920,0".</summary>
@@ -870,18 +1107,28 @@ public static class GlideEngine
                 oldLink.Send(GlideMessage.Simple(MessageKind.Release));
             }
 
+            IncomingOffer? brought;
             lock (Gate)
             {
                 _mode = GlideMode.Local;
                 _active = null;
+                // files of a drag over there came home with the mouse: they land here when its button goes up
+                brought = _incoming is { } offer && offer.ComputerId == from ? offer : null;
+                _incoming = brought;
+                _incomingHome = brought is not null;
             }
 
+            DropCarried();
             if (_input is { } input)
             {
                 input.IsCapturing = false;
                 var point = input.Screens.EntryPoint(entryEdge, fraction);
                 input.MovePointer(point.X, point.Y);
                 Log.Info($"Mouse home: in through the {entryEdge.ToString().ToLowerInvariant()} edge → {point.X},{point.Y}");
+                if (brought is not null)
+                {
+                    Drag?.ShowCarried(CarriedText(brought, NameOf(from)), point.X, point.Y);
+                }
             }
 
             Raise();
@@ -900,7 +1147,24 @@ public static class GlideEngine
             previous.Send(GlideMessage.Simple(MessageKind.Release));
         }
 
-        SendTo(target, next, entryEdge, fraction);
+        OfferSummary? carried;
+        lock (Gate)
+        {
+            // files of a drag over there cannot go on to a third computer (it may not know that one); files of this computer's drag can
+            if (_incoming?.ComputerId == from)
+            {
+                _incoming = null;
+            }
+
+            carried = _carried;
+        }
+
+        if (carried is not null && target.ShareFiles)
+        {
+            TransferService.Allow(carried.Id, target.Id);
+        }
+
+        SendTo(target, next, entryEdge, fraction, target.ShareFiles ? carried : null);
     }
 
     // ---- The input of this computer -------------------------------------------------------------------------------------
@@ -921,6 +1185,13 @@ public static class GlideEngine
         }
 
         var screens = input.Screens;
+        if (mode == GlideMode.Local && Volatile.Read(ref _incomingHome) && _incoming is { } brought)
+        {
+            // files of another computer came home with this mouse: the badge goes along until the button goes up
+            var badge = screens.Clamp(x, y);
+            Drag?.ShowCarried(CarriedText(brought, NameOf(brought.ComputerId)), badge.X, badge.Y);
+        }
+
         if (mode == GlideMode.Receiving)
         {
             // the mouse or touchpad of this computer moved the pointer while another computer's mouse is here: the moves go on from there –
@@ -985,9 +1256,305 @@ public static class GlideEngine
             return;
         }
 
+        // the left button is down: perhaps files are dragged – the catcher asks the drag, then the mouse goes (with them or without)
+        bool catchFiles;
+        lock (Gate)
+        {
+            if (_catching)
+            {
+                return;
+            }
+
+            catchFiles = _localLeftDown && Drag is not null && neighbor.ShareFiles;
+            _catching = catchFiles;
+        }
+
         _atEdge = null;
-        SendTo(neighbor, link, ScreenLayout.Opposite(crossing.Edge), crossing.Fraction);
+        if (!catchFiles)
+        {
+            SendTo(neighbor, link, ScreenLayout.Opposite(crossing.Edge), crossing.Fraction);
+            return;
+        }
+
+        var edgePoint = screens.Clamp(x, y);
+        _ = Task.Run(async () =>
+        {
+            var offer = await CatchAsync(input, edgePoint.X, edgePoint.Y, crossing.Edge, $"Zu „{neighbor.Name}“ ziehen", neighbor.Id, nudge: OperatingSystem.IsWindows());
+            var (nowX, nowY) = input.PointerPosition;
+            bool go;
+            lock (Gate)
+            {
+                _catching = false;
+                // still at that edge (else the pointer came back in meanwhile: it stays here)
+                go = _running && _mode == GlideMode.Local && input.Screens.EdgeAt(nowX, nowY)?.Edge == crossing.Edge;
+                if (offer is not null && !_localLeftDown)
+                {
+                    // let go at the edge already: nothing is carried (else the next click over there would fetch the files)
+                    TransferService.Withdraw(offer.Id);
+                    offer = null;
+                }
+            }
+
+            if (!go || !Links.TryGetValue(neighbor.Id, out var current) || current.IsClosed)
+            {
+                if (offer is not null)
+                {
+                    TransferService.Withdraw(offer.Id);
+                }
+
+                Drag?.Hide();
+                return;
+            }
+
+            if (offer is null)
+            {
+                Drag?.Hide();
+            }
+            else
+            {
+                Log.Info($"A drag of {offer.FileCount} files goes along to {neighbor.Name}");
+            }
+
+            SendTo(neighbor, current, ScreenLayout.Opposite(crossing.Edge), crossing.Fraction, offer);
+        });
     }
+
+    /// <summary>
+    /// The catcher under (x, y) at <paramref name="edge"/>: the files of a drag over it, offered to <paramref name="recipient"/> (null: no drag of
+    /// files). <paramref name="nudge"/>: the pointer moves a little in and back – Windows asks a drop target only when the pointer moves.
+    /// </summary>
+    private static async Task<OfferSummary?> CatchAsync(IInputPlatform input, int x, int y, ScreenEdge edge, string text, Guid recipient, bool nudge)
+    {
+        if (Drag is not { } drag)
+        {
+            return null;
+        }
+
+        try
+        {
+            var caught = drag.CatchAsync(x, y, text, CatchTimeout);
+            if (nudge)
+            {
+                var (inX, inY) = edge switch
+                {
+                    ScreenEdge.Left => (x + 3, y),
+                    ScreenEdge.Right => (x - 3, y),
+                    ScreenEdge.Top => (x, y + 3),
+                    _ => (x, y - 3),
+                };
+                for (var round = 0; round < 3 && !caught.IsCompleted; round++)
+                {
+                    await Task.WhenAny(caught, Task.Delay(120));
+                    input.MovePointer(inX, inY);
+                    input.MovePointer(x, y);
+                }
+            }
+
+            var files = await caught;
+            return files is { Count: > 0 } ? TransferService.Offer(files, TransferKind.Drop, recipient) : null;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException or OperationCanceledException)
+        {
+            Log.Warning($"Catching a drag: {exception.Message}");
+            return null;
+        }
+    }
+
+    /// <summary>The left button of this computer's own mouse (not captured).</summary>
+    private static void OnLocalLeft(bool down)
+    {
+        IncomingOffer? drop = null;
+        lock (Gate)
+        {
+            _localLeftDown = down;
+            if (!down && _incomingHome && _mode == GlideMode.Local)
+            {
+                drop = _incoming;
+                _incoming = null;
+                _incomingHome = false;
+            }
+        }
+
+        if (drop is not null && _input is { } input && Links.TryGetValue(drop.ComputerId, out var link))
+        {
+            var (x, y) = input.PointerPosition;
+            Drop(link.Peer, drop, x, y);
+        }
+    }
+
+    /// <summary>
+    /// The left button of the mouse that is here (receiving). Up with files that mouse carried here: they are fetched into the folder under the
+    /// pointer.
+    /// </summary>
+    private static void OnRemoteLeft(GlideLink link, bool down)
+    {
+        IncomingOffer? drop = null;
+        bool finishCarried;
+        (int X, int Y) at;
+        lock (Gate)
+        {
+            _remoteLeftDown = down;
+            at = _pointer;
+            if (!down && _incoming is { } offer && offer.ComputerId == link.Peer.ComputerId && !_incomingHome)
+            {
+                drop = offer;
+                _incoming = null;
+            }
+
+            // a drag here (done with that mouse) was held at the edge and let go here after all
+            finishCarried = !down && _carried is not null;
+        }
+
+        if (finishCarried)
+        {
+            FinishCarried(withdraw: true);
+        }
+
+        if (drop is not null)
+        {
+            Drop(link.Peer, drop, at.X, at.Y);
+        }
+    }
+
+    /// <summary>The captured left button of this computer went up: on the computer the mouse is at, files of this computer land there.</summary>
+    private static void OnCapturedLeftUp()
+    {
+        lock (Gate)
+        {
+            _localLeftDown = false;
+            // files of the computer the mouse is at, offered for a drag past its edge: it was let go there
+            if (_incoming is { } offer && offer.ComputerId == _active && !_incomingHome)
+            {
+                _incoming = null;
+            }
+        }
+
+        if (!FinishCarried())
+        {
+            return;
+        }
+
+        // the drag of this computer still runs over the catcher: its button goes up there, the drop lands on the catcher
+        _input?.Button(PointerButton.Left, false);
+        Log.Info("The files were let go on the other computer: it fetches them");
+    }
+
+    /// <summary>
+    /// Files another computer offered: carried in with its pointer (shown at the pointer here), or offered for a drag past its edge while this
+    /// computer's mouse is there (they come home with it).
+    /// </summary>
+    private static void OnFilesOffered(GlideLink link, GlideMessage message)
+    {
+        var from = link.Peer.ComputerId;
+        var offer = new IncomingOffer(message.Offer, from, TransferKind.Drop, message.X, message.Size, message.Text ?? "");
+        bool receiving;
+        (int X, int Y) at;
+        lock (Gate)
+        {
+            receiving = _mode == GlideMode.Receiving && _active == from;
+            if (!receiving && !(_mode == GlideMode.Sending && _active == from))
+            {
+                return;
+            }
+
+            _incoming = offer;
+            _incomingHome = false;
+            at = _pointer;
+        }
+
+        Log.Info($"{link.Peer.Name} offers {offer.FileCount} dragged files ({offer.TotalBytes:N0} bytes)");
+        if (receiving)
+        {
+            Drag?.ShowCarried(CarriedText(offer, link.Peer.Name), at.X, at.Y);
+        }
+    }
+
+    /// <summary>Files of another computer were let go at (x, y): the folder under the pointer (else Downloads) takes them.</summary>
+    private static void Drop(PeerInfo owner, IncomingOffer offer, int x, int y)
+    {
+        Drag?.ShowCarried(null, 0, 0);
+        _ = Task.Run(() =>
+        {
+            var folder = DropFolder.At(x, y);
+            Log.Info($"Files of {owner.Name} let go at {x},{y}: {(folder is null ? "no folder there, into Downloads" : folder == DropFolder.Desktop ? "onto the desktop" : "into the folder of that window")}");
+            TransferService.Fetch(owner, offer, folder ?? TransferService.DefaultFolder);
+        });
+    }
+
+    /// <summary>
+    /// The drag of this computer, held over the catcher, ended elsewhere: the catcher takes the drop and hides. False: no drag was held.
+    /// <paramref name="withdraw"/>: the files are no longer offered.
+    /// </summary>
+    private static bool FinishCarried(bool withdraw = false)
+    {
+        OfferSummary? carried;
+        lock (Gate)
+        {
+            carried = _carried;
+            _carried = null;
+        }
+
+        if (carried is null)
+        {
+            return false;
+        }
+
+        if (withdraw)
+        {
+            TransferService.Withdraw(carried.Id);
+        }
+
+        Drag?.Finish();
+        return true;
+    }
+
+    /// <summary>The mouse came home while the drag of this computer was held over the catcher: the drag goes on here, the offer ends.</summary>
+    private static void DropCarried()
+    {
+        OfferSummary? carried;
+        lock (Gate)
+        {
+            carried = _carried;
+            _carried = null;
+        }
+
+        if (carried is null)
+        {
+            return;
+        }
+
+        TransferService.Withdraw(carried.Id);
+        Drag?.Hide();
+    }
+
+    /// <summary>Files <paramref name="computerId"/> offered are no longer carried (its mouse went home, its link ended).</summary>
+    private static void ForgetIncoming(Guid computerId)
+    {
+        bool forgot;
+        lock (Gate)
+        {
+            forgot = _incoming?.ComputerId == computerId;
+            if (forgot)
+            {
+                _incoming = null;
+                _incomingHome = false;
+            }
+        }
+
+        if (forgot)
+        {
+            Drag?.ShowCarried(null, 0, 0);
+        }
+    }
+
+    /// <summary>"Bericht.pdf" or "3 Dateien".</summary>
+    private static string FilesText(int count, string title) => count == 1 && title.Length > 0 ? $"„{title}“" : $"{count} Dateien";
+
+    /// <summary>The words of the badge: "Bericht.pdf von MacBook Air – loslassen zum Ablegen".</summary>
+    private static string CarriedText(IncomingOffer offer, string from) => $"{FilesText(offer.FileCount, offer.Title)} von {from} – loslassen zum Ablegen";
+
+    private static string NameOf(Guid computerId) =>
+        Links.TryGetValue(computerId, out var link) ? link.Peer.Name : Snapshot().FirstOrDefault(computer => computer.Id == computerId)?.Name ?? "";
 
     /// <summary>
     /// The mouse of another computer is here, and the mouse or touchpad of this one moved on: that mouse goes home (Release to it).
@@ -1020,27 +1587,52 @@ public static class GlideEngine
         Raise();
     }
 
-    /// <summary>Mouse and keyboard go to <paramref name="target"/>, coming in through <paramref name="entryEdge"/>.</summary>
-    private static void SendTo(Computer target, GlideLink link, ScreenEdge entryEdge, double fraction)
+    /// <summary>
+    /// Mouse and keyboard go to <paramref name="target"/>, coming in through <paramref name="entryEdge"/>. <paramref name="files"/>: a drag of
+    /// files of this computer goes along – offered to the target, the drag held over the catcher where this pointer waits.
+    /// </summary>
+    private static void SendTo(Computer target, GlideLink link, ScreenEdge entryEdge, double fraction, OfferSummary? files = null)
     {
         lock (Gate)
         {
             _mode = GlideMode.Sending;
             _active = target.Id;
             ModifiersDown.Clear();
+            _incoming = null;
+            _incomingHome = false;
+            if (files is not null)
+            {
+                _carried = files;
+            }
         }
 
         var parked = "";
-        if (_input is { } input && !input.IsCapturing)
+        if (_input is { } input)
         {
-            input.IsCapturing = true;
             var (x, y) = input.PointerPosition;
             var (parkX, parkY) = input.Screens.ParkingPoint;
-            parked = $" (this pointer at {x},{y}, parking point {parkX},{parkY})";
+            if (files is not null)
+            {
+                // Windows parks the pointer in the middle of the first screen, macOS keeps it where it is: the catcher waits there
+                var (holdX, holdY) = OperatingSystem.IsWindows() ? (parkX, parkY) : (x, y);
+                Drag?.Hold(holdX, holdY, $"{FilesText(files.FileCount, files.Title)} bei „{target.Name}“ – dort loslassen");
+            }
+
+            if (!input.IsCapturing)
+            {
+                input.IsCapturing = true;
+                parked = $" (this pointer at {x},{y}, parking point {parkX},{parkY})";
+            }
         }
 
+        Drag?.ShowCarried(null, 0, 0);
         Log.Info($"Mouse → {target.Name}: in through its {entryEdge.ToString().ToLowerInvariant()} edge at {fraction:0.00}{parked}");
         link.Send(GlideMessage.Enter(entryEdge, fraction));
+        if (files is not null)
+        {
+            link.Send(GlideMessage.OfferOf(MessageKind.Files, files.Id, files.FileCount, files.TotalBytes, files.Title));
+        }
+
         _ = SendClipboardAsync(link);
         Raise();
     }
@@ -1110,19 +1702,108 @@ public static class GlideEngine
         return active is { } id && Links.TryGetValue(id, out var link) && !link.IsClosed ? link : null;
     }
 
+    /// <summary>
+    /// The clipboard goes along: copied files (offered – the other computer fetches them at once and puts them on its clipboard), else the
+    /// text, else an image (offered as a PNG file). What another computer put there is not sent back; files and an image go to a computer once
+    /// per content of the clipboard; copied files go up to <see cref="TransferService.MaxClipboardBytes"/>.
+    /// </summary>
     private static async Task SendClipboardAsync(GlideLink link)
     {
-        if (Clipboard is not { } clipboard || !SharesClipboardWith(link.Peer.ComputerId))
+        var peer = link.Peer.ComputerId;
+        if (Clipboard is not { } clipboard || !SharesClipboardWith(peer))
         {
             return;
         }
 
         try
         {
+            var change = clipboard.ChangeCount;
+            if (change != 0 && change == Interlocked.Read(ref _clipboardFromRemote))
+            {
+                return;
+            }
+
+            var sentAlready = change != 0 && ClipboardSentTo.TryGetValue(peer, out var sent) && sent == change;
+            if (await clipboard.GetFilesAsync() is { Count: > 0 } files)
+            {
+                if (!sentAlready)
+                {
+                    ClipboardSentTo[peer] = change;
+                    OfferClipboard(link, TransferService.Offer(files, TransferKind.ClipboardFiles, peer, TransferService.MaxClipboardBytes), MessageKind.ClipboardFiles);
+                }
+
+                return;
+            }
+
             if (await clipboard.GetTextAsync() is { Length: > 0 and <= GlideProtocol.MaxClipboardLength } text)
             {
                 link.Send(GlideMessage.ClipboardText(text));
+                return;
             }
+
+            if (sentAlready)
+            {
+                return;
+            }
+
+            if (await clipboard.GetImageAsync() is { Length: > 0 } png)
+            {
+                var image = Path.Combine(TransferService.NewClipboardFolder(), "Zwischenablage.png");
+                await File.WriteAllBytesAsync(image, png);
+                ClipboardSentTo[peer] = change;
+                OfferClipboard(link, TransferService.Offer([image], TransferKind.ClipboardImage, peer), MessageKind.ClipboardImage);
+            }
+        }
+        catch (Exception exception)
+        {
+            Log.Warning($"Clipboard: {exception.Message}");
+        }
+    }
+
+    private static void OfferClipboard(GlideLink link, OfferSummary? offer, MessageKind kind)
+    {
+        if (offer is null)
+        {
+            Log.Info($"The copied files are not offered to {link.Peer.Name} (more than {TransferService.MaxClipboardBytes / 1_000_000} MB, or gone)");
+            return;
+        }
+
+        link.Send(GlideMessage.OfferOf(kind, offer.Id, offer.FileCount, offer.TotalBytes, offer.Title));
+    }
+
+    /// <summary>Copied files or an image of another computer: fetched at once into a folder of their own, then put on the clipboard here.</summary>
+    private static void OnClipboardOffered(GlideLink link, GlideMessage message)
+    {
+        var kind = message.Kind == MessageKind.ClipboardImage ? TransferKind.ClipboardImage : TransferKind.ClipboardFiles;
+        if (message.Size > TransferService.MaxClipboardBytes)
+        {
+            return;
+        }
+
+        var offer = new IncomingOffer(message.Offer, link.Peer.ComputerId, kind, message.X, message.Size, message.Text ?? "");
+        TransferService.Fetch(link.Peer, offer, TransferService.NewClipboardFolder(), transfer =>
+        {
+            if (transfer.Paths.Count == 0)
+            {
+                return;
+            }
+
+            _ = PutOnClipboardAsync(clipboard => kind == TransferKind.ClipboardImage ? clipboard.SetImageAsync(transfer.Paths[0]) : clipboard.SetFilesAsync(transfer.Paths));
+        });
+    }
+
+    /// <summary>Fills the clipboard with what another computer sent – and remembers that, so it does not go back.</summary>
+    private static async Task PutOnClipboardAsync(Func<IClipboardBridge, Task> put)
+    {
+        if (Clipboard is not { } clipboard)
+        {
+            return;
+        }
+
+        try
+        {
+            await put(clipboard);
+            Interlocked.Exchange(ref _clipboardFromRemote, clipboard.ChangeCount);
         }
         catch (Exception exception)
         {
@@ -1132,6 +1813,9 @@ public static class GlideEngine
 
     private static bool SharesClipboardWith(Guid computerId) =>
         Snapshot().FirstOrDefault(computer => computer.Id == computerId) is { ShareClipboard: true };
+
+    private static bool SharesFilesWith(Guid computerId) =>
+        Snapshot().FirstOrDefault(computer => computer.Id == computerId) is { ShareFiles: true };
 
     private static IReadOnlyList<Computer> Snapshot()
     {
@@ -1199,7 +1883,22 @@ public static class GlideEngine
 
         public void OnCapturedMove(int dx, int dy) => OnCaptured(GlideMessage.Move(dx, dy));
 
-        public void OnCapturedButton(PointerButton button, bool down) => OnCaptured(GlideMessage.Click(button, down));
+        public void OnCapturedButton(PointerButton button, bool down)
+        {
+            OnCaptured(GlideMessage.Click(button, down));
+            if (button == PointerButton.Left && !down)
+            {
+                OnCapturedLeftUp();
+            }
+        }
+
+        public void OnLocalButton(PointerButton button, bool down)
+        {
+            if (button == PointerButton.Left)
+            {
+                OnLocalLeft(down);
+            }
+        }
 
         public void OnCapturedWheel(int dx, int dy) => OnCaptured(GlideMessage.Scroll(dx, dy));
 

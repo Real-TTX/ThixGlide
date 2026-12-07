@@ -17,7 +17,11 @@ public sealed class GlideConnectionException(string message, bool isRefused = fa
 }
 
 /// <summary>The other computer of a connection as its handshake showed it.</summary>
-public sealed record PeerInfo(Guid ComputerId, string Name, ComputerPlatform Platform, string PublicKey, string Fingerprint, int Port, string Address);
+public sealed record PeerInfo(Guid ComputerId, string Name, ComputerPlatform Platform, string PublicKey, string Fingerprint, int Port, string Address)
+{
+    /// <summary>What the connection is for (null: the link of mouse and keyboard; else <see cref="TransferPurpose"/>).</summary>
+    public string? Purpose { get; init; }
+}
 
 /// <summary>
 /// Frames on a stream: a length (4 bytes, big-endian) and the bytes; after <see cref="EnableEncryption"/> every frame is AES-256-GCM with a counter
@@ -300,7 +304,7 @@ public static class GlideHandshake
     }
 
     private static PeerInfo PeerOf(Hello hello, string address) => new(hello.ComputerId, hello.Name.Trim().Length > 0 ? hello.Name.Trim() : "Unbenannt",
-        hello.Platform, hello.PublicKey, DeviceIdentity.FingerprintOf(hello.PublicKey), hello.Port, address);
+        hello.Platform, hello.PublicKey, DeviceIdentity.FingerprintOf(hello.PublicKey), hello.Port, address) { Purpose = hello.Purpose };
 
     private static byte[] SharedSecret(ECDiffieHellman session, string theirSessionKey)
     {

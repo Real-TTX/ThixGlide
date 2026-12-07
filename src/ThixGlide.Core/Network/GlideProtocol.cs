@@ -108,6 +108,9 @@ public sealed record Hello
 
     /// <summary>The caller typed a pairing code (its proof follows).</summary>
     public bool WithCode { get; init; }
+
+    /// <summary>What the connection is for: null = the link of mouse and keyboard; else a transfer of files (<see cref="TransferPurpose"/>).</summary>
+    public string? Purpose { get; init; }
 }
 
 /// <summary>The second frame of each side (encrypted).</summary>
@@ -158,15 +161,36 @@ public enum MessageKind : byte
 
     /// <summary>The arrangement of the sender: when it was changed by hand and the place of every computer (the newer one counts on both).</summary>
     Arrangement = 12,
+
+    /// <summary>
+    /// Files dragged over the edge come along with the pointer: an offer (its id, how many files, how many bytes, the first name). Let go on the
+    /// computer that got it, it fetches them over a connection of their own (<see cref="TransferPurpose"/>) into the folder under the pointer.
+    /// </summary>
+    Files = 13,
+
+    /// <summary>The clipboard holds files: an offer as with <see cref="Files"/>, fetched at once and put on the clipboard there.</summary>
+    ClipboardFiles = 14,
+
+    /// <summary>The clipboard holds an image: an offer of one PNG file, fetched at once and put on the clipboard there.</summary>
+    ClipboardImage = 15,
+
+    /// <summary>The computer that wants an offer cannot call its owner (a firewall): the owner calls and delivers it.</summary>
+    FilesWanted = 16,
 }
 
 /// <summary>One message after the handshake – a compact binary form (kind, then the fields big-endian), so a move is 5 bytes.</summary>
 public readonly record struct GlideMessage(MessageKind Kind, ScreenEdge Edge = ScreenEdge.Left, double Fraction = 0, int X = 0, int Y = 0,
     PointerButton Button = PointerButton.Left, ushort Key = 0, bool Down = false, string? Text = null, DateTimeOffset ChangedOn = default,
-    IReadOnlyList<ArrangementPlace>? Places = null)
+    IReadOnlyList<ArrangementPlace>? Places = null, Guid Offer = default, long Size = 0)
 {
     /// <summary>The bytes of one place of an arrangement: the id of the computer, column, row.</summary>
     private const int PlaceLength = 16 + 4 + 4;
+
+    /// <summary>The bytes of an offer before its title: id, bytes, files.</summary>
+    private const int OfferLength = 16 + 8 + 4;
+
+    /// <summary>The longest title of an offer that travels (characters).</summary>
+    private const int MaxOfferTitle = 260;
 
     public static GlideMessage Enter(ScreenEdge edge, double fraction) => new(MessageKind.Enter, edge, fraction);
 
@@ -187,10 +211,30 @@ public readonly record struct GlideMessage(MessageKind Kind, ScreenEdge Edge = S
     public static GlideMessage ArrangementOf(DateTimeOffset changedOn, IReadOnlyList<ArrangementPlace> places) =>
         new(MessageKind.Arrangement, ChangedOn: changedOn, Places: places);
 
+    /// <summary>An offer of files (<see cref="MessageKind.Files"/>, <see cref="MessageKind.ClipboardFiles"/>, <see cref="MessageKind.ClipboardImage"/>).</summary>
+    public static GlideMessage OfferOf(MessageKind kind, Guid offer, int count, long size, string title) =>
+        new(kind, Offer: offer, X: count, Size: size, Text: title.Length > MaxOfferTitle ? title[..MaxOfferTitle] : title);
+
+    public static GlideMessage Wanted(Guid offer) => new(MessageKind.FilesWanted, Offer: offer);
+
     public byte[] Encode()
     {
         switch (Kind)
         {
+            case MessageKind.Files or MessageKind.ClipboardFiles or MessageKind.ClipboardImage:
+                byte[] title = Encoding.UTF8.GetBytes(Text ?? "");
+                var offer = new byte[1 + OfferLength + title.Length];
+                offer[0] = (byte)Kind;
+                Offer.TryWriteBytes(offer.AsSpan(1), bigEndian: true, out _);
+                BinaryPrimitives.WriteInt64BigEndian(offer.AsSpan(17), Size);
+                BinaryPrimitives.WriteInt32BigEndian(offer.AsSpan(25), X);
+                title.CopyTo(offer, 1 + OfferLength);
+                return offer;
+            case MessageKind.FilesWanted:
+                var wanted = new byte[1 + 16];
+                wanted[0] = (byte)Kind;
+                Offer.TryWriteBytes(wanted.AsSpan(1), bigEndian: true, out _);
+                return wanted;
             case MessageKind.Enter or MessageKind.Leave:
                 var edge = new byte[1 + 1 + 4];
                 edge[0] = (byte)Kind;
@@ -245,6 +289,19 @@ public readonly record struct GlideMessage(MessageKind Kind, ScreenEdge Edge = S
         var body = bytes[1..];
         switch (kind)
         {
+            case MessageKind.Files or MessageKind.ClipboardFiles or MessageKind.ClipboardImage:
+                if (body.Length < OfferLength)
+                {
+                    return null;
+                }
+
+                var offerSize = BinaryPrimitives.ReadInt64BigEndian(body[16..]);
+                var offerCount = BinaryPrimitives.ReadInt32BigEndian(body[24..]);
+                var offerTitle = Encoding.UTF8.GetString(body[OfferLength..]);
+                return offerSize < 0 || offerCount < 0 ? null : new GlideMessage(kind, Offer: new Guid(body[..16], bigEndian: true), Size: offerSize, X: offerCount,
+                    Text: offerTitle.Length > MaxOfferTitle ? offerTitle[..MaxOfferTitle] : offerTitle);
+            case MessageKind.FilesWanted:
+                return body.Length < 16 ? null : new GlideMessage(kind, Offer: new Guid(body[..16], bigEndian: true));
             case MessageKind.Enter or MessageKind.Leave:
                 if (body.Length < 5 || body[0] > (byte)ScreenEdge.Bottom)
                 {
@@ -289,4 +346,17 @@ public readonly record struct GlideMessage(MessageKind Kind, ScreenEdge Edge = S
                 return new GlideMessage(kind);
         }
     }
+}
+
+/// <summary>
+/// What a connection of its own is for (<see cref="Hello.Purpose"/>): files go from the computer that offered them to the one that wants them,
+/// never over the link of mouse and keyboard (a pointer must not wait behind a big file).
+/// </summary>
+public static class TransferPurpose
+{
+    /// <summary>The caller wants an offer of the called computer: the called computer sends it.</summary>
+    public const string Fetch = "fetch";
+
+    /// <summary>The caller owns an offer the called computer asked for (<see cref="MessageKind.FilesWanted"/>): the caller sends it.</summary>
+    public const string Deliver = "deliver";
 }

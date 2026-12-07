@@ -363,6 +363,10 @@ public sealed class WindowsInput : IInputPlatform
                     sink.OnLocalMove(info.Point.X, info.Point.Y, dx, dy);
                     LogIfSlow(begun, "a move here");
                 }
+                else if (kind is 0x0201 or 0x0202)
+                {
+                    sink.OnLocalButton(PointerButton.Left, kind == 0x0201);
+                }
 
                 // the move that began the capture is swallowed as well: passed on, Windows put the pointer at its point – back at the edge, away
                 // from the parking point it had just been set to
