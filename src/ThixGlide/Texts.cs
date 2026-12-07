@@ -77,7 +77,7 @@ internal static class Texts
             {
                 GlideMode.Sending => $"Maus bei {status.ActiveComputerName}",
                 GlideMode.Receiving => $"Gesteuert von {status.ActiveComputerName}",
-                _ => status.IsRunning ? "Teilt" : "Teilen aus",
+                _ => !status.IsRunning ? "Teilen aus" : status.IsPaused ? "Pausiert" : "Teilt",
             };
         }
 
@@ -86,9 +86,10 @@ internal static class Texts
             return "Ausgeschaltet";
         }
 
-        if (status.Links.Any(link => link.ComputerId == computer.Id))
+        if (status.Links.FirstOrDefault(link => link.ComputerId == computer.Id) is { } connected)
         {
-            return status.ActiveComputerId == computer.Id ? status.Mode == GlideMode.Sending ? "Maus ist hier" : "Steuert diesen Computer" : "Verbunden";
+            return status.ActiveComputerId == computer.Id ? status.Mode == GlideMode.Sending ? "Maus ist hier" : "Steuert diesen Computer"
+                : connected.IsPaused ? "Verbunden · pausiert" : "Verbunden";
         }
 
         return !computer.HasKey ? "Noch nicht gekoppelt" : PairingService.IsTrusted(computer.Fingerprint) ? "Gekoppelt · nicht erreichbar" : "Nicht gekoppelt";
@@ -96,11 +97,37 @@ internal static class Texts
 
     /// <summary>The colour of that state (a key of the theme).</summary>
     public static string ComputerStateToken(Computer computer, GlideStatus status) =>
-        ComputerService.IsSelf(computer) ? status.IsRunning ? "Mat.Success" : "Mat.Warning"
+        ComputerService.IsSelf(computer) ? status.IsRunning && !status.IsPaused ? "Mat.Success" : "Mat.Warning"
         : !computer.IsEnabled ? "Mat.TextMuted"
-        : status.Links.Any(link => link.ComputerId == computer.Id) ? "Mat.Success"
+        : status.Links.FirstOrDefault(link => link.ComputerId == computer.Id) is { } connected ? connected.IsPaused ? "Mat.Warning" : "Mat.Success"
         : computer.HasKey && PairingService.IsTrusted(computer.Fingerprint) ? "Mat.Warning"
         : "Mat.TextMuted";
+
+    /// <summary>
+    /// The state as a symbol (the tiles of the arrangement): sharing / connected (a tick), paused, sharing off, switched off, paired but not
+    /// reachable, not paired yet.
+    /// </summary>
+    public static string ComputerStateIcon(Computer computer, GlideStatus status)
+    {
+        if (ComputerService.IsSelf(computer))
+        {
+            return !status.IsRunning ? "power" : status.IsPaused ? "pause" : "check-circle";
+        }
+
+        return !computer.IsEnabled ? "power"
+            : status.Links.FirstOrDefault(link => link.ComputerId == computer.Id) is { } connected ? connected.IsPaused ? "pause" : "check-circle"
+            : computer.HasKey && PairingService.IsTrusted(computer.Fingerprint) ? "x-circle"
+            : "link";
+    }
+
+    /// <summary>The key a glide needs ("Strg", "Alt" / "Option", "Umschalt"; empty: none).</summary>
+    public static string SwitchKeyName(SwitchKey key) => key switch
+    {
+        SwitchKey.Control => OperatingSystem.IsMacOS() ? "Control" : "Strg",
+        SwitchKey.Alt => OperatingSystem.IsMacOS() ? "Option" : "Alt",
+        SwitchKey.Shift => "Umschalt",
+        _ => "",
+    };
 
     public static string CloudState(SyncState state) => !SyncService.IsConnected ? "Nur hier (keine Cloud)" : state switch
     {

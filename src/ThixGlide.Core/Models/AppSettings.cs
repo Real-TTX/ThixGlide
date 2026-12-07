@@ -7,6 +7,18 @@ public enum ThemeChoice
     Dark = 2,
 }
 
+/// <summary>The key that has to be held for the mouse to glide over an edge (<see cref="AppSettings.SwitchKey"/>).</summary>
+public enum SwitchKey
+{
+    /// <summary>No key: the mouse glides as soon as it reaches the edge.</summary>
+    None = 0,
+    Control = 1,
+
+    /// <summary>Alt (macOS: Option).</summary>
+    Alt = 2,
+    Shift = 3,
+}
+
 /// <summary>The settings of this computer (settings.json). Only <see cref="Business.SettingsService"/> writes them.</summary>
 public sealed record AppSettings
 {
@@ -36,6 +48,12 @@ public sealed record AppSettings
 
     /// <summary>The corners (this many pixels of an edge from its ends) do not switch – the hot corners of the system stay usable.</summary>
     public int CornerSize { get; init; } = 8;
+
+    /// <summary>
+    /// The mouse of this computer glides over an edge only while this key is held (None: always) – no glide by accident (a game, a scroll bar at
+    /// the edge). It counts for every edge this mouse crosses, also on the other computers.
+    /// </summary>
+    public SwitchKey SwitchKey { get; init; } = SwitchKey.None;
 
     /// <summary>While the mouse is at another computer, the pointer of this one is hidden (Windows).</summary>
     public bool HidePointerWhileAway { get; init; } = true;

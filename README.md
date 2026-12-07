@@ -21,6 +21,10 @@ Zwischenablage. Zurück geht es genauso, oder jederzeit mit **Strg+Alt+Esc**.
 - **Flüssig auch im WLAN:** die Bewegungen der Maus gehen als verschlüsselte UDP-Pakete mit der Gesamtposition – ein verlorenes Paket ersetzt das
   nächste, keines wartet auf ein anderes. Klicks, Tasten und das Mausrad gehen weiter über die sichere Verbindung (sie dürfen nie verloren gehen),
   und solange die Maus drüben ist, hält ThixGlide das WLAN des anderen Computers wach.
+- **Pausieren:** in der Titelleiste, im Infobereich / in der Menüleiste oder in der Übersicht – dann gleitet nichts mehr zu diesem Computer
+  hin oder von ihm weg (die Maus kommt heim, eine fremde geht zurück, die anderen Computer halten ihre Maus am Rand an); die Verbindungen
+  bleiben. **Wechseln nur mit gedrückter Taste** (Strg, Alt oder Umschalt; Einstellungen › Teilen): die Maus gleitet nur über den Rand,
+  solange die Taste gehalten wird – nie aus Versehen.
 - **Zwischenablage:** kopierter Text, ein kopiertes **Bild** und kopierte **Dateien** (bis 200 MB) gehen mit der Maus hinüber und kommen mit
   ihr zurück – drüben einfach einfügen (pro Computer ausschaltbar, Dateien ziehen ebenso).
 - **Einmal koppeln:** mit der **IP-Adresse** (oder dem Namen im Netzwerk) – der andere Computer **fragt einmal nach**, beide zeigen denselben
@@ -82,7 +86,8 @@ WLAN spürbar zäher.
    nach, beide zeigen denselben Vergleichscode. Oder **Mit Code …** / **Computer koppeln …** mit der Adresse und dem Kopplungscode.
 4. In der **Anordnung** das Notebook dorthin ziehen, wo es auf dem Tisch steht – das Notebook übernimmt die Anordnung von selbst.
 5. Mit dem Zeiger über den Rand fahren. Dateien nimmst du mit, indem du sie mit gedrückter Maustaste über den Rand ziehst und drüben
-   loslässt.
+   loslässt. Den Status jedes Computers zeigt sein Symbol in der Anordnung, die Einzelheiten stehen im Tooltip (Maus
+   darüber halten).
 
 Ohne Code fragt der andere Computer einmal nach („Erlauben“) – vergleiche dabei den sechsstelligen Code auf beiden Bildschirmen.
 
@@ -93,7 +98,6 @@ Ohne Code fragt der andere Computer einmal nach („Erlauben“) – vergleiche 
 - Nicht in einer Remotedesktop-Sitzung (RDP): Deren Zeiger zeichnet das Remotedesktop-Programm an seiner eigenen Maus – die Maus eines anderen
   Computers ist dort nicht zu sehen und geht sofort zurück. ThixGlide läuft in der Sitzung am Bildschirm des Computers und sagt es, wenn nicht.
 - macOS: ohne „Bedienungshilfen“ gleitet nichts; nach einem Update ohne Developer-ID-Signatur fragt macOS die Erlaubnis womöglich neu ab.
-- Die Zwischenablage nimmt Text mit, keine Bilder oder Dateien.
 
 ## Entwickeln
 

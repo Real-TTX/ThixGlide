@@ -59,6 +59,8 @@ public partial class SettingsPage : UserControl
         HidePointerSwitch.IsCheckedChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { HidePointerWhileAway = HidePointerSwitch.IsChecked == true }));
         DelayBox.ValueChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { SwitchDelayMilliseconds = (int)(DelayBox.Value ?? 0) }));
         CornerBox.ValueChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { CornerSize = (int)(CornerBox.Value ?? 0) }));
+        SwitchKeyChoice.ItemsSource = new[] { "Ohne Taste", Texts.SwitchKeyName(SwitchKey.Control), Texts.SwitchKeyName(SwitchKey.Alt), Texts.SwitchKeyName(SwitchKey.Shift) };
+        SwitchKeyChoice.SelectionChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { SwitchKey = (SwitchKey)Math.Max(0, SwitchKeyChoice.SelectedIndex) }));
         PortBox.ValueChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { Port = (int)(PortBox.Value ?? GlideProtocol.DefaultPort) }));
         GlideEngine.StatusChanged += (_, _) => Ui.Post(LoadInput);
         CheckUpdatesSwitch.IsCheckedChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { CheckForUpdates = CheckUpdatesSwitch.IsChecked == true }));
@@ -107,10 +109,11 @@ public partial class SettingsPage : UserControl
             HidePointerSwitch.IsChecked = settings.HidePointerWhileAway;
             DelayBox.Value = settings.SwitchDelayMilliseconds;
             CornerBox.Value = settings.CornerSize;
+            SwitchKeyChoice.SelectedIndex = (int)settings.SwitchKey;
             PortBox.Value = settings.Port;
             HidePointerSwitch.IsEnabled = !locked && OperatingSystem.IsWindows();
 
-            foreach (var control in new Control[] { ThemeChoice, NotifySwitch, ComputerNameBox, RequestsSwitch, DiscoverySwitch, DelayBox, CornerBox, PortBox, CheckUpdatesSwitch, AutoInstallSwitch })
+            foreach (var control in new Control[] { ThemeChoice, NotifySwitch, ComputerNameBox, RequestsSwitch, DiscoverySwitch, DelayBox, CornerBox, SwitchKeyChoice, PortBox, CheckUpdatesSwitch, AutoInstallSwitch })
             {
                 control.IsEnabled = !locked;
             }

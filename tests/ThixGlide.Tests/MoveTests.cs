@@ -15,7 +15,7 @@ namespace ThixGlide.Tests;
 /// </summary>
 public sealed class MoveTests : IDisposable
 {
-    private static readonly Guid MacId = Guid.Parse("5d1e7c20-2222-4333-8444-a55566677788");
+    private static readonly Guid MacId = TestMac.Id;
 
     private readonly TestData _data = new();
 
@@ -78,7 +78,7 @@ public sealed class MoveTests : IDisposable
         try
         {
             GlideEngine.Start();
-            using var mac = await Mac.ConnectAsync(port);
+            using var mac = await TestMac.ConnectAsync(port);
             await WaitForAsync(() => GlideEngine.Status.Links.Count == 1);
 
             // the first datagram of the Mac arrives: the engine says so on the connection
@@ -130,7 +130,7 @@ public sealed class MoveTests : IDisposable
         try
         {
             GlideEngine.Start();
-            using var mac = await Mac.ConnectAsync(port);
+            using var mac = await TestMac.ConnectAsync(port);
             await WaitForAsync(() => GlideEngine.Status.Links.Count == 1);
 
             // the engine tries datagrams; the Mac says they arrive
@@ -183,7 +183,7 @@ public sealed class MoveTests : IDisposable
         try
         {
             GlideEngine.Start();
-            using var mac = await Mac.ConnectAsync(port, moveDatagrams: false);
+            using var mac = await TestMac.ConnectAsync(port, moveDatagrams: false);
             await WaitForAsync(() => GlideEngine.Status.Links.Count == 1);
             _data.Input.Sink!.OnLocalMove(1919, 540, 4, 0);
             Assert.Equal(MessageKind.Enter, (await mac.NextAsync()).Kind);
@@ -218,95 +218,5 @@ public sealed class MoveTests : IDisposable
         var port = ((IPEndPoint)listener.LocalEndpoint).Port;
         listener.Stop();
         return port;
-    }
-
-    /// <summary>The other computer: its own key, a TCP connection to the engine (paired by a code) and its own UDP socket on loopback.</summary>
-    private sealed class Mac : IDisposable
-    {
-        private readonly ECDsa _key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        private readonly UdpClient _udp = new(new IPEndPoint(IPAddress.Loopback, 0));
-        private FrameStream _frames = null!;
-        private AesGcm? _send;
-        private AesGcm? _receive;
-        private IPEndPoint _engine = null!;
-        private long _lastNumber;
-
-        public static async Task<Mac> ConnectAsync(int port, bool moveDatagrams = true)
-        {
-            var mac = new Mac();
-            var (code, _) = PairingService.StartCode();
-            var client = new TcpClient();
-            await client.ConnectAsync(IPAddress.Loopback, port);
-            mac._frames = new FrameStream(client.GetStream());
-            mac._engine = new IPEndPoint(IPAddress.Loopback, port);
-            var hello = new Hello
-            {
-                ComputerId = MacId, Name = "Mac", Platform = ComputerPlatform.MacOS, PublicKey = Convert.ToBase64String(mac._key.ExportSubjectPublicKeyInfo()),
-                Port = ((IPEndPoint)mac._udp.Client.LocalEndPoint!).Port, MoveDatagrams = moveDatagrams,
-            };
-            await GlideHandshake.CallAsync(mac._frames, hello, "127.0.0.1", code, null, CancellationToken.None,
-                data => mac._key.SignData(data, HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation));
-            mac._send = new AesGcm(mac._frames.DatagramSendKey!, 16);
-            mac._receive = new AesGcm(mac._frames.DatagramReceiveKey!, 16);
-            return mac;
-        }
-
-        public Task WriteAsync(GlideMessage message) => _frames.WriteAsync(message.Encode(), CancellationToken.None);
-
-        public void SendDatagram(MoveTotal total) => SendRaw(MoveDatagram.Seal(_send!, MacId, total));
-
-        public void SendRaw(byte[] datagram) => _udp.Send(datagram, datagram.Length, _engine);
-
-        /// <summary>The next message of the engine on the connection (pings and pongs skipped), at most 5 s.</summary>
-        public async Task<GlideMessage> NextAsync()
-        {
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-            while (true)
-            {
-                var message = GlideMessage.Decode(await _frames.ReadAsync(timeout.Token));
-                if (message is { Kind: not (MessageKind.Ping or MessageKind.Pong) } real)
-                {
-                    return real;
-                }
-            }
-        }
-
-        /// <summary>The next datagram of the engine that opens with the key of this connection and matches (null: none in time).</summary>
-        public async Task<MoveTotal?> NextDatagramAsync(Func<MoveTotal, bool> wanted, TimeSpan? within = null)
-        {
-            using var timeout = new CancellationTokenSource(within ?? TimeSpan.FromSeconds(5));
-            try
-            {
-                while (true)
-                {
-                    var result = await _udp.ReceiveAsync(timeout.Token);
-                    if (MoveDatagram.Open(_receive!, result.Buffer) is not { } total)
-                    {
-                        continue;
-                    }
-
-                    // the numbers of the engine only count up
-                    Assert.True(total.Number > _lastNumber);
-                    _lastNumber = total.Number;
-                    if (wanted(total))
-                    {
-                        return total;
-                    }
-                }
-            }
-            catch (OperationCanceledException)
-            {
-                return null;
-            }
-        }
-
-        public void Dispose()
-        {
-            _frames?.Dispose();
-            _udp.Dispose();
-            _send?.Dispose();
-            _receive?.Dispose();
-            _key.Dispose();
-        }
     }
 }

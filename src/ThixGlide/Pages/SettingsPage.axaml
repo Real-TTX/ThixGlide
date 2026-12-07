@@ -60,6 +60,9 @@
               <mat:MatSettingRow Title="Verzögerung am Rand" Description="So lange muss der Zeiger am Rand bleiben, bevor er hinübergleitet (0 = sofort).">
                 <NumericUpDown x:Name="DelayBox" Minimum="0" Maximum="2000" Increment="50" FormatString="0" MinWidth="150" AutomationProperties.Name="Verzögerung in Millisekunden" />
               </mat:MatSettingRow>
+              <mat:MatSettingRow Title="Wechseln nur mit gedrückter Taste" Description="Die Maus gleitet nur über den Rand, solange diese Taste gehalten wird – nie aus Versehen (ein Spiel, eine Bildlaufleiste am Rand). Gilt an jedem Rand, auch drüben.">
+                <ComboBox x:Name="SwitchKeyChoice" MinWidth="150" AutomationProperties.Name="Wechseln nur mit gedrückter Taste" />
+              </mat:MatSettingRow>
               <mat:MatSettingRow Title="Ecken frei lassen" Description="So viele Pixel an den Enden eines Randes wechseln nicht – die heißen Ecken des Systems bleiben nutzbar.">
                 <NumericUpDown x:Name="CornerBox" Minimum="0" Maximum="200" Increment="4" FormatString="0" MinWidth="150" AutomationProperties.Name="Ecken in Pixel" />
               </mat:MatSettingRow>

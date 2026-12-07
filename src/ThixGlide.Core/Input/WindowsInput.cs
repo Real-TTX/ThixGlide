@@ -188,6 +188,15 @@ public sealed class WindowsInput : IInputPlatform
         ReleaseAll();
     }
 
+    public bool IsKeyDown(Models.SwitchKey key) => key switch
+    {
+        // the state of the keyboard now (not of the message queue): VK_CONTROL, VK_MENU, VK_SHIFT – left or right
+        Models.SwitchKey.Control => (GetAsyncKeyState(0x11) & 0x8000) != 0,
+        Models.SwitchKey.Alt => (GetAsyncKeyState(0x12) & 0x8000) != 0,
+        Models.SwitchKey.Shift => (GetAsyncKeyState(0x10) & 0x8000) != 0,
+        _ => true,
+    };
+
     public void MovePointer(int x, int y)
     {
         var virtualLeft = GetSystemMetrics(76);
@@ -650,6 +659,9 @@ public sealed class WindowsInput : IInputPlatform
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern IntPtr SetWindowsHookEx(int hook, HookProc proc, IntPtr module, uint threadId);
+
+    [DllImport("user32.dll")]
+    private static extern short GetAsyncKeyState(int key);
 
     [DllImport("user32.dll")]
     private static extern bool UnhookWindowsHookEx(IntPtr hook);

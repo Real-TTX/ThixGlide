@@ -10,9 +10,10 @@ namespace ThixGlide.Tray;
 /// <summary>
 /// The icon in the notification area (Windows) or the menu bar (macOS), with MatDesktop's tray (TRAY-01 … TRAY-04): the menu in the order of
 /// every Mat tray – "ThixGlide 1.0.0", the state in words, "ThixGlide öffnen", ThixGlide's own items (the connected computers – a click opens
-/// one –, "Maus zurückholen" while it is elsewhere, "Computer koppeln …", "Kopplungscode anzeigen …", "Teilen ausschalten"/"einschalten"),
+/// one –, "Maus zurückholen" while it is elsewhere, "Pausieren"/"Fortsetzen", "Computer koppeln …", "Kopplungscode anzeigen …",
+/// "Teilen ausschalten"/"einschalten"),
 /// "Einstellungen …", "Log-Ordner öffnen", "Update installieren …" while one waits, "Beenden". The state is the dot of the icon: sharing green,
-/// off or a problem amber.
+/// paused, off or a problem amber.
 /// </summary>
 internal sealed class TrayIcon : IDisposable
 {
@@ -49,7 +50,7 @@ internal sealed class TrayIcon : IDisposable
         get
         {
             var status = GlideEngine.Status;
-            return !SettingsService.Get().IsSharingEnabled || status.Problem is not null || !status.IsRunning ? MatState.Waiting : MatState.Running;
+            return !SettingsService.Get().IsSharingEnabled || status.Problem is not null || !status.IsRunning || status.IsPaused ? MatState.Waiting : MatState.Running;
         }
     }
 
@@ -107,6 +108,7 @@ internal sealed class TrayIcon : IDisposable
         _menu.State = State;
         _menu.TooltipText = !settings.IsSharingEnabled ? "Teilen ist ausgeschaltet"
             : status.Problem is { } problem ? problem
+            : status.IsPaused ? "Pausiert – nichts gleitet herüber oder hinüber"
             : status.Mode == GlideMode.Sending ? $"Maus bei {status.ActiveComputerName}"
             : status.Mode == GlideMode.Receiving ? $"Gesteuert von {status.ActiveComputerName}"
             : status.Links.Count == 0 ? "Bereit – noch kein Computer verbunden" : $"{Texts.Count(status.Links.Count, "Computer", "Computer")} verbunden";
@@ -127,6 +129,11 @@ internal sealed class TrayIcon : IDisposable
         if (status.Mode == GlideMode.Sending)
         {
             _menu.AddOwn("Maus zurückholen (Strg+Alt+Esc)", GlideEngine.ReturnHome);
+        }
+
+        if (settings.IsSharingEnabled && status.IsRunning)
+        {
+            _menu.AddOwn(status.IsPaused ? "Fortsetzen" : "Pausieren", () => GlideEngine.SetPaused(!GlideEngine.IsPaused));
         }
 
         var canPair = settings.IsSharingEnabled && !AccessPolicy.IsConfigurationLocked && !AccessPolicy.IsNetworkDisabled;

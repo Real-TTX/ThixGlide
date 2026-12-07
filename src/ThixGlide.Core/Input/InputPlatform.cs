@@ -78,6 +78,9 @@ public interface IInputPlatform : IDisposable
 
     void Key(ushort usage, bool down);
 
+    /// <summary>The key is held on this computer now (the keyboard of this computer, not captured): <see cref="Models.AppSettings.SwitchKey"/>.</summary>
+    bool IsKeyDown(Models.SwitchKey key);
+
     /// <summary>Lets go of every key and button this layer typed (a connection ended in the middle of a shortcut).</summary>
     void ReleaseAll();
 
@@ -138,6 +141,17 @@ public class NullInput(string? problem = null) : IInputPlatform
     }
 
     public string PointerState => "shown";
+
+    /// <summary>Tests: the keys held on this computer.</summary>
+    public HashSet<Models.SwitchKey> KeysDown { get; } = [];
+
+    public bool IsKeyDown(Models.SwitchKey key)
+    {
+        lock (_gate)
+        {
+            return KeysDown.Contains(key);
+        }
+    }
 
     /// <summary>Tests: the system cannot tell where the pointer is (it answers 0, 0 – as GetCursorPos does when it fails).</summary>
     public bool IsPositionUnknown { get; set; }

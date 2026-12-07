@@ -52,6 +52,7 @@ internal sealed class TestData : IDisposable
     public void Dispose()
     {
         GlideEngine.Stop();
+        GlideEngine.SetPaused(false);
         SyncService.Stop();
         ProcessRunner.ForTests = null;
         GlideStore.Close();

@@ -164,9 +164,18 @@ public sealed class ArrangementView : Border
     {
         var isSelf = ComputerService.IsSelf(computer);
         var mouseHere = isSelf ? _status.Mode != GlideMode.Sending : _status.ActiveComputerId == computer.Id && _status.Mode == GlideMode.Sending;
-        var dot = new Ellipse { Width = 8, Height = 8, VerticalAlignment = VerticalAlignment.Center }.Use(Shape.FillProperty, Texts.ComputerStateToken(computer, _status));
-        var state = new TextBlock { Text = Texts.ComputerState(computer, _status), FontSize = MatTokens.Type.FsXs, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center }
-            .Use(TextBlock.ForegroundProperty, "Mat.TextMuted");
+        // the state as a symbol in the corner (the words are in the tooltip – they did not fit into a tile)
+        var badge = new Border
+        {
+            Width = 24,
+            Height = 24,
+            CornerRadius = new CornerRadius(12),
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(0, -4, -4, 0),
+            Child = new MatIcon { Icon = Texts.ComputerStateIcon(computer, _status), Size = 16, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
+                .Use(MatIcon.ForegroundProperty, Texts.ComputerStateToken(computer, _status)),
+        }.Use(BackgroundProperty, "Mat.Surface");
         var icon = new Grid
         {
             HorizontalAlignment = HorizontalAlignment.Center,
@@ -191,20 +200,27 @@ public sealed class ArrangementView : Border
             Cursor = IsReadOnly ? Cursor.Default : new Cursor(StandardCursorType.SizeAll),
             Focusable = true,
             Opacity = computer.IsEnabled ? 1 : 0.55,
-            Child = new StackPanel
+            Child = new Grid
             {
-                Spacing = 4,
-                VerticalAlignment = VerticalAlignment.Center,
                 Children =
                 {
-                    icon,
-                    new TextBlock { Text = computer.Name, FontWeight = FontWeight.SemiBold, HorizontalAlignment = HorizontalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis },
-                    new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, HorizontalAlignment = HorizontalAlignment.Center, Children = { dot, state } },
+                    new StackPanel
+                    {
+                        Spacing = 6,
+                        VerticalAlignment = VerticalAlignment.Center,
+                        Children =
+                        {
+                            icon,
+                            new TextBlock { Text = computer.Name, FontWeight = FontWeight.SemiBold, HorizontalAlignment = HorizontalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis },
+                        },
+                    },
+                    badge,
                 },
             },
         }.Use(BackgroundProperty, isSelf ? "Mat.AccentSoft" : "Mat.Surface2").Use(BorderBrushProperty, isSelf ? "Mat.Accent" : "Mat.Border");
         AutomationProperties.SetName(tile, $"{computer.Name}, {Texts.ComputerState(computer, _status)}");
-        ToolTip.SetTip(tile, IsReadOnly ? computer.Name : $"{computer.Name} – ziehen zum Verschieben, Doppelklick zum Öffnen, Rechtsklick für mehr");
+        ToolTip.SetTip(tile, Info(computer, isSelf));
+        ToolTip.SetShowDelay(tile, 250);
         tile.ContextMenu = Menu(computer, isSelf);
 
         tile.PointerPressed += (_, e) =>
@@ -283,6 +299,66 @@ public sealed class ArrangementView : Border
             }
         };
         return tile;
+    }
+
+    /// <summary>
+    /// The tooltip of a tile: the name, the state in words (with its colour), system and address, paired or not, the round trip, what goes along,
+    /// and what the mouse can do with the tile.
+    /// </summary>
+    private Control Info(Computer computer, bool isSelf)
+    {
+        var link = _status.Links.FirstOrDefault(connected => connected.ComputerId == computer.Id);
+        var lines = new List<string>();
+        var where = string.Join(" · ", new[] { Texts.PlatformName(computer.Platform), computer.Addresses.FirstOrDefault() ?? "" }.Where(part => part.Length > 0));
+        lines.Add(where);
+        if (isSelf)
+        {
+            lines.Add(_status.IsPaused ? "Pausiert: nichts gleitet herüber oder hinüber" : "Dieser Computer");
+        }
+        else
+        {
+            lines.Add(!computer.HasKey ? "Noch nicht gekoppelt" : PairingService.IsTrusted(computer.Fingerprint) ? "Gekoppelt" : "Nicht gekoppelt");
+            if (link?.RoundTrip is { } roundTrip)
+            {
+                lines.Add($"Antwortzeit {roundTrip:0} ms");
+            }
+
+            var along = new[] { computer.ShareClipboard ? "Zwischenablage" : "", computer.ShareFiles ? "Dateien" : "" }.Where(part => part.Length > 0).ToList();
+            lines.Add(along.Count > 0 ? $"Geht mit: {string.Join(", ", along)}" : "Nur Maus und Tastatur");
+        }
+
+        var panel = new StackPanel
+        {
+            Spacing = 3,
+            MaxWidth = 320,
+            Children =
+            {
+                new TextBlock { Text = computer.Name, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap },
+                new StackPanel
+                {
+                    Orientation = Orientation.Horizontal,
+                    Spacing = 6,
+                    Children =
+                    {
+                        new MatIcon { Icon = Texts.ComputerStateIcon(computer, _status), Size = 14, VerticalAlignment = VerticalAlignment.Center }
+                            .Use(MatIcon.ForegroundProperty, Texts.ComputerStateToken(computer, _status)),
+                        new TextBlock { Text = Texts.ComputerState(computer, _status), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center },
+                    },
+                },
+            },
+        };
+        foreach (var line in lines.Where(line => line.Length > 0))
+        {
+            panel.Children.Add(new TextBlock { Text = line, TextWrapping = TextWrapping.Wrap }.Use(TextBlock.ForegroundProperty, "Mat.TextMuted"));
+        }
+
+        if (!IsReadOnly)
+        {
+            panel.Children.Add(new TextBlock { Text = "Ziehen zum Verschieben · Doppelklick öffnet · Rechtsklick für mehr", TextWrapping = TextWrapping.Wrap, FontSize = MatTokens.Type.FsXs, Margin = new Thickness(0, 4, 0, 0) }
+                .Use(TextBlock.ForegroundProperty, "Mat.TextMuted"));
+        }
+
+        return panel;
     }
 
     /// <summary>The context menu of a tile: pair (a computer not paired yet), the pairing code (this computer), open.</summary>

@@ -22,11 +22,14 @@ public enum GlideMode
     Receiving,
 }
 
-/// <summary>A connected computer.</summary>
-public sealed record LinkInfo(Guid ComputerId, string Name, ComputerPlatform Platform, string Address, DateTimeOffset ConnectedAt, bool IsOutgoing);
+/// <summary>A connected computer: <paramref name="IsPaused"/> – it paused (nothing glides to it); <paramref name="RoundTrip"/> – milliseconds (null: not measured).</summary>
+public sealed record LinkInfo(Guid ComputerId, string Name, ComputerPlatform Platform, string Address, DateTimeOffset ConnectedAt, bool IsOutgoing,
+    bool IsPaused = false, double? RoundTrip = null);
 
 /// <summary>What ThixGlide does right now (title bar, tray, overview).</summary>
-public sealed record GlideStatus(bool IsRunning, GlideMode Mode, Guid? ActiveComputerId, string ActiveComputerName, IReadOnlyList<LinkInfo> Links, string? Problem)
+/// <param name="IsPaused">This computer paused: nothing glides to or from it (<see cref="GlideEngine.SetPaused"/>).</param>
+public sealed record GlideStatus(bool IsRunning, GlideMode Mode, Guid? ActiveComputerId, string ActiveComputerName, IReadOnlyList<LinkInfo> Links, string? Problem,
+    bool IsPaused = false)
 {
     public static GlideStatus Stopped { get; } = new(false, GlideMode.Local, null, "", [], null);
 }
@@ -98,6 +101,20 @@ public static class GlideEngine
     private static readonly ConcurrentDictionary<Guid, (DateTimeOffset NextTry, int Failures)> Backoff = new();
     private static readonly ConcurrentDictionary<Guid, byte> Calling = new();
     private static readonly HashSet<ushort> ModifiersDown = [];
+
+    /// <summary>The connected computers that paused: no glide to them (a mouse stops at their edge).</summary>
+    private static readonly ConcurrentDictionary<Guid, byte> PausedPeers = new();
+
+    /// <summary>This computer paused: nothing glides to or from it (kept while the app runs, also when the engine starts again).</summary>
+    private static bool _paused;
+
+    private static (string Line, long At) _loggedOnce = ("", 0);
+
+    /// <summary>The key of a glide was held here when the capture began (its key up comes captured; until then it counts as held).</summary>
+    private static bool _switchKeyFromHere;
+
+    /// <summary>While receiving: when Leave was said last (it is said again while the pointer keeps pressing – the key may be held now).</summary>
+    private static long _leaveSaidAt;
     private static IInputPlatform? _input;
     private static TcpListener? _listener;
 
@@ -194,7 +211,7 @@ public static class GlideEngine
             lock (Gate)
             {
                 var name = _active is { } id ? Links.TryGetValue(id, out var link) ? link.Peer.Name : _computers.FirstOrDefault(c => c.Id == id)?.Name ?? "" : "";
-                return new GlideStatus(_running, _mode, _active, name, LinkInfos(), _problem);
+                return new GlideStatus(_running, _mode, _active, name, LinkInfos(), _problem, _paused);
             }
         }
     }
@@ -353,6 +370,123 @@ public static class GlideEngine
         }
 
         Raise();
+    }
+
+    public static bool IsPaused => Volatile.Read(ref _paused);
+
+    /// <summary>
+    /// Pauses (or goes on): nothing glides to or from this computer – its mouse comes home, the mouse of another computer goes back, and the
+    /// connected computers hear it (their mouse stops at the edge to this one). The connections and the clipboard stay.
+    /// </summary>
+    public static void SetPaused(bool paused)
+    {
+        GlideMode mode;
+        lock (Gate)
+        {
+            if (_paused == paused)
+            {
+                return;
+            }
+
+            _paused = paused;
+            mode = _mode;
+        }
+
+        Log.Info(paused ? "Paused: nothing glides to or from this computer" : "Goes on: the mouse glides again");
+        foreach (var link in Links.Values)
+        {
+            link.Send(GlideMessage.PausedState(paused));
+        }
+
+        if (paused && mode == GlideMode.Sending)
+        {
+            ReturnHome();
+        }
+        else if (paused && mode == GlideMode.Receiving && _input is { } input)
+        {
+            GiveBack(input.Screens, "Paused");
+        }
+
+        Raise();
+    }
+
+    /// <summary>A line of the log that may come many times a second (Leave is said again while the pointer presses): once per 10 s.</summary>
+    private static void LogOnce(string line)
+    {
+        var now = Environment.TickCount64;
+        lock (Gate)
+        {
+            if (line == _loggedOnce.Line && now - _loggedOnce.At < 10_000)
+            {
+                return;
+            }
+
+            _loggedOnce = (line, now);
+        }
+
+        Log.Info(line);
+    }
+
+    /// <summary>
+    /// The key the settings want held for a glide is held (no key: true) – on this keyboard (<paramref name="captured"/> false: the system
+    /// says), or while the mouse is elsewhere among the captured keys (or it was held here when the capture began).
+    /// </summary>
+    private static bool SwitchKeyHeld(bool captured)
+    {
+        var key = SettingsService.Get().SwitchKey;
+        if (key == SwitchKey.None)
+        {
+            return true;
+        }
+
+        if (!captured)
+        {
+            return _input?.IsKeyDown(key) ?? false;
+        }
+
+        var variants = SwitchKeyVariants(key);
+        lock (Gate)
+        {
+            return _switchKeyFromHere || variants.Any(ModifiersDown.Contains);
+        }
+    }
+
+    /// <summary>The key (left and right) as HID usages.</summary>
+    private static ushort[] SwitchKeyVariants(SwitchKey key) => key switch
+    {
+        SwitchKey.Control => [KeyMap.LeftControl, KeyMap.RightControl],
+        SwitchKey.Alt => [KeyMap.LeftAlt, KeyMap.RightAlt],
+        SwitchKey.Shift => [KeyMap.LeftShift, KeyMap.RightShift],
+        _ => [],
+    };
+
+    /// <summary>
+    /// The capture begins with the key of the glide held: it counts as held over there until its key up comes (captured). This computer lets go
+    /// of it at once – else it stayed down here, its key up swallowed (Windows; a key up of the other hand's key does nothing).
+    /// </summary>
+    private static void TakeSwitchKeyAlong(IInputPlatform input)
+    {
+        var key = SettingsService.Get().SwitchKey;
+        var held = key != SwitchKey.None && input.IsKeyDown(key);
+        lock (Gate)
+        {
+            _switchKeyFromHere = held;
+        }
+
+        if (held && OperatingSystem.IsWindows())
+        {
+            if (key == SwitchKey.Alt)
+            {
+                // Alt down and up with nothing between opens the menu bar of the window in front: Ctrl in between masks it
+                input.Key(KeyMap.LeftControl, true);
+                input.Key(KeyMap.LeftControl, false);
+            }
+
+            foreach (var usage in SwitchKeyVariants(key))
+            {
+                input.Key(usage, false);
+            }
+        }
     }
 
     /// <summary>Mouse and keyboard back to this computer (Ctrl+Alt+Esc, the tray, a connection that ended).</summary>
@@ -731,6 +865,11 @@ public static class GlideEngine
             link.Send(arrangement);
         }
 
+        if (Volatile.Read(ref _paused))
+        {
+            link.Send(GlideMessage.PausedState(true));
+        }
+
         var info = InfoOf(link);
         Log.Info($"Connected with {link.Peer.Name} ({link.Peer.Address}, {(link.IsOutgoing ? "called" : "answered")})");
         Connected?.Invoke(null, info);
@@ -783,6 +922,7 @@ public static class GlideEngine
         }
 
         ForgetIncoming(link.Peer.ComputerId);
+        PausedPeers.TryRemove(link.Peer.ComputerId, out _);
         Log.Info($"{link.Peer.Name} disconnected: {reason}");
         Disconnected?.Invoke(null, (InfoOf(link), reason));
         Raise();
@@ -849,6 +989,16 @@ public static class GlideEngine
                 TransferService.Deliver(link.Peer, message.Offer);
                 break;
 
+            case MessageKind.Paused:
+                var known = message.Down ? PausedPeers.TryAdd(from, 0) : PausedPeers.TryRemove(from, out _);
+                if (known)
+                {
+                    Log.Info(message.Down ? $"{link.Peer.Name} paused: nothing glides to it" : $"{link.Peer.Name} goes on");
+                    Raise();
+                }
+
+                break;
+
             case MessageKind.Arrangement when message.Places is { } places:
                 if (ComputerService.ApplyArrangement(message.ChangedOn, places))
                 {
@@ -898,6 +1048,14 @@ public static class GlideEngine
     private static void OnEnter(GlideLink link, IInputPlatform input, ScreenEdge edge, double fraction)
     {
         var from = link.Peer.ComputerId;
+        if (Volatile.Read(ref _paused))
+        {
+            // paused: nothing comes in (an older version does not know it) – that mouse goes home at once
+            Log.Info($"Mouse from {link.Peer.Name} while paused: given back");
+            link.Send(GlideMessage.Simple(MessageKind.Release));
+            return;
+        }
+
         var goOn = false;
         Guid? abandoned = null;
         var screens = input.Screens;
@@ -1023,18 +1181,28 @@ public static class GlideEngine
         }
 
         bool sendLeave;
+        bool firstPush;
         bool log;
         bool catchFiles;
         IncomingOffer? carried;
         lock (Gate)
         {
             _pointer = point;
-            sendLeave = left is { } pushed && _leaveEdge != pushed.Edge;
+            // once per push – and again every 300 ms while it keeps pressing (the computer of the mouse may want a key held for a glide,
+            // pressed only now); never again while the left button is down (a window dragged against the edge is not a drag of files)
+            var now = Environment.TickCount64;
+            firstPush = left is { } pushed && _leaveEdge != pushed.Edge;
+            sendLeave = firstPush || (left is not null && !_remoteLeftDown && now - _leaveSaidAt >= 300);
+            if (sendLeave)
+            {
+                _leaveSaidAt = now;
+            }
+
             _leaveEdge = left?.Edge;
             log = _movesLogged < 3;
             _movesLogged++;
             // a drag on this computer, done with the mouse that is here, goes past the edge: which files? (they go to that mouse's computer)
-            catchFiles = sendLeave && _remoteLeftDown && !_catching && _carried is null && Drag is not null;
+            catchFiles = firstPush && _remoteLeftDown && !_catching && _carried is null && Drag is not null;
             _catching |= catchFiles;
             carried = _incoming;
         }
@@ -1054,7 +1222,11 @@ public static class GlideEngine
             return;
         }
 
-        Log.Info($"The pointer went past the {crossing.Edge.ToString().ToLowerInvariant()} edge at {crossing.Fraction:0.00}: {link.Peer.Name} decides");
+        if (firstPush)
+        {
+            Log.Info($"The pointer went past the {crossing.Edge.ToString().ToLowerInvariant()} edge at {crossing.Fraction:0.00}: {link.Peer.Name} decides");
+        }
+
         if (!catchFiles || !SharesFilesWith(link.Peer.ComputerId))
         {
             if (catchFiles)
@@ -1140,6 +1312,18 @@ public static class GlideEngine
             return;
         }
 
+        if (!SwitchKeyHeld(captured: true))
+        {
+            // the key that has to be held for a glide is not (the receiver says Leave again while the pointer keeps pressing)
+            return;
+        }
+
+        if (PausedPeers.ContainsKey(target.Id))
+        {
+            LogOnce($"{target.Name} is next, but paused: the mouse stays");
+            return;
+        }
+
         var entryEdge = ScreenLayout.Opposite(edge);
         if (target.Id == SettingsService.ComputerId)
         {
@@ -1179,7 +1363,7 @@ public static class GlideEngine
         if (!Links.TryGetValue(target.Id, out var next) || next.IsClosed)
         {
             // the next computer is not connected: the mouse stays where it is (at that edge)
-            Log.Info($"{target.Name} is next, but not connected: the mouse stays");
+            LogOnce($"{target.Name} is next, but not connected: the mouse stays");
             return;
         }
 
@@ -1248,13 +1432,13 @@ public static class GlideEngine
 
             if (giveBack)
             {
-                GiveBack(screens, $"{dx},{dy} to {x},{y}");
+                GiveBack(screens, $"The mouse here moved (last {dx},{dy} to {x},{y})");
             }
 
             return;
         }
 
-        if (mode != GlideMode.Local)
+        if (mode != GlideMode.Local || Volatile.Read(ref _paused))
         {
             return;
         }
@@ -1278,7 +1462,8 @@ public static class GlideEngine
             return;
         }
 
-        if (Arrangement.NeighborOf(Snapshot(), self, crossing.Edge) is not { } neighbor || !Links.TryGetValue(neighbor.Id, out var link) || link.IsClosed)
+        if (Arrangement.NeighborOf(Snapshot(), self, crossing.Edge) is not { } neighbor || !Links.TryGetValue(neighbor.Id, out var link) || link.IsClosed ||
+            PausedPeers.ContainsKey(neighbor.Id) || !SwitchKeyHeld(captured: false))
         {
             _atEdge = null;
             return;
@@ -1601,7 +1786,7 @@ public static class GlideEngine
     /// The mouse of another computer is here, and the mouse or touchpad of this one moved on: that mouse goes home (Release to it).
     /// <paramref name="lastMove"/> is the move here that made it, for the log.
     /// </summary>
-    private static void GiveBack(ScreenLayout screens, string lastMove)
+    private static void GiveBack(ScreenLayout screens, string because)
     {
         Guid? from;
         lock (Gate)
@@ -1620,7 +1805,7 @@ public static class GlideEngine
         _input?.ReleaseAll();
         if (from is { } id && Links.TryGetValue(id, out var link))
         {
-            Log.Info($"The mouse here moved (last {lastMove}): {link.Peer.Name} gets its mouse back");
+            Log.Info($"{because}: {link.Peer.Name} gets its mouse back");
             link.Send(GlideMessage.Simple(MessageKind.Release));
             _ = SendClipboardAsync(link);
         }
@@ -1661,6 +1846,7 @@ public static class GlideEngine
 
             if (!input.IsCapturing)
             {
+                TakeSwitchKeyAlong(input);
                 input.IsCapturing = true;
                 parked = $" (this pointer at {x},{y}, parking point {parkX},{parkY})";
             }
@@ -1700,6 +1886,10 @@ public static class GlideEngine
                 else
                 {
                     ModifiersDown.Remove(usage);
+                    if (SwitchKeyVariants(SettingsService.Get().SwitchKey).Contains(usage))
+                    {
+                        _switchKeyFromHere = false;
+                    }
                 }
             }
 
@@ -1880,7 +2070,8 @@ public static class GlideEngine
         Links.Values.Where(link => !link.IsClosed).Select(InfoOf).OrderBy(info => info.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
 
     private static LinkInfo InfoOf(GlideLink link) =>
-        new(link.Peer.ComputerId, link.Peer.Name, link.Peer.Platform, link.Peer.Address, link.ConnectedAt, link.IsOutgoing);
+        new(link.Peer.ComputerId, link.Peer.Name, link.Peer.Platform, link.Peer.Address, link.ConnectedAt, link.IsOutgoing,
+            PausedPeers.ContainsKey(link.Peer.ComputerId), link.RoundTrip?.Median);
 
     private static void SetProblem(string? problem)
     {

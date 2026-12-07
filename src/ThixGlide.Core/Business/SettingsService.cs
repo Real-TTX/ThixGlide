@@ -110,7 +110,7 @@ public static class SettingsService
 
     private static void Validate(AppSettings settings)
     {
-        if (!Enum.IsDefined(settings.Theme))
+        if (!Enum.IsDefined(settings.Theme) || !Enum.IsDefined(settings.SwitchKey))
         {
             throw new BusinessException("Diese Auswahl gibt es nicht.");
         }

@@ -169,6 +169,19 @@ public sealed class MacInput : IInputPlatform
         ReleaseAll();
     }
 
+    public bool IsKeyDown(Models.SwitchKey key)
+    {
+        // the modifier flags of the keyboard now (combined session state): control, option, shift
+        var flags = CGEventSourceFlagsState(0);
+        return key switch
+        {
+            Models.SwitchKey.Control => (flags & 0x40000) != 0,
+            Models.SwitchKey.Alt => (flags & 0x80000) != 0,
+            Models.SwitchKey.Shift => (flags & 0x20000) != 0,
+            _ => true,
+        };
+    }
+
     public void MovePointer(int x, int y)
     {
         var current = PointerPosition;
@@ -503,6 +516,9 @@ public sealed class MacInput : IInputPlatform
 
     [DllImport(CoreGraphics)]
     private static extern void CGEventTapEnable(IntPtr tap, [MarshalAs(UnmanagedType.I1)] bool enable);
+
+    [DllImport(CoreGraphics)]
+    private static extern ulong CGEventSourceFlagsState(int stateId);
 
     [DllImport(CoreGraphics)]
     private static extern IntPtr CGEventCreate(IntPtr source);

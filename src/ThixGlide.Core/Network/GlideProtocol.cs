@@ -193,6 +193,12 @@ public enum MessageKind : byte
 
     /// <summary>The datagrams of the other computer arrive here: from now on it sends its moves as datagrams.</summary>
     DatagramsArrive = 18,
+
+    /// <summary>
+    /// The sender paused (Down = true) or goes on: nothing glides to or from it – a mouse stops at its edge. An older version skips it (and a
+    /// paused computer gives a mouse that comes anyway back at once).
+    /// </summary>
+    Paused = 19,
 }
 
 /// <summary>
@@ -246,6 +252,8 @@ public readonly record struct GlideMessage(MessageKind Kind, ScreenEdge Edge = S
 
     public static GlideMessage TotalOf(MoveTotal total) => new(MessageKind.MoveTotal, Total: total);
 
+    public static GlideMessage PausedState(bool paused) => new(MessageKind.Paused, Down: paused);
+
     /// <summary>A ping (or its pong) with the moment it was sent (<see cref="System.Diagnostics.Stopwatch"/> ticks of the pinging computer): the round trip.</summary>
     public static GlideMessage Stamped(MessageKind kind, long stamp) => new(kind, Stamp: stamp);
 
@@ -294,6 +302,8 @@ public readonly record struct GlideMessage(MessageKind Kind, ScreenEdge Edge = S
                 return move;
             case MessageKind.Button:
                 return [(byte)Kind, (byte)Button, Down ? (byte)1 : (byte)0];
+            case MessageKind.Paused:
+                return [(byte)Kind, Down ? (byte)1 : (byte)0];
             case MessageKind.Key:
                 var key = new byte[1 + 2 + 1];
                 key[0] = (byte)Kind;
@@ -339,6 +349,8 @@ public readonly record struct GlideMessage(MessageKind Kind, ScreenEdge Edge = S
                     BinaryPrimitives.ReadInt64BigEndian(body[8..]), BinaryPrimitives.ReadInt64BigEndian(body[16..])));
             case MessageKind.Ping or MessageKind.Pong:
                 return new GlideMessage(kind, Stamp: body.Length >= 8 ? BinaryPrimitives.ReadInt64BigEndian(body) : 0);
+            case MessageKind.Paused:
+                return body.Length < 1 ? null : new GlideMessage(kind, Down: body[0] != 0);
             case MessageKind.Files or MessageKind.ClipboardFiles or MessageKind.ClipboardImage:
                 if (body.Length < OfferLength)
                 {

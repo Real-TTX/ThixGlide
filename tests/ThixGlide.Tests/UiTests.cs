@@ -47,10 +47,40 @@ public sealed class UiTests
         Assert.Equal(4, overview.Arrangement.Tiles.Count);
         var texts = TextsOf(overview);
         Assert.Contains("MacBook Air", texts);
-        Assert.Contains("Maus ist hier", texts);
         Assert.Contains("Strg+Alt+Esc holt sie zurück", texts);
         Assert.True(overview.HomeButton.IsVisible);
         Save(window, "overview");
+
+        // a tile shows its state as a symbol in the corner; the words and the details are in its tooltip (they did not fit into the tile)
+        var macBook = overview.Arrangement.Tiles.First(tile => tile.Computer.Id == SampleData.MacBookId).Tile;
+        Assert.DoesNotContain("Maus ist hier", TextsOf(macBook));
+        Assert.Equal("MacBook Air, Maus ist hier", Avalonia.Automation.AutomationProperties.GetName(macBook));
+        Assert.Contains(Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(macBook).OfType<MatDesktop.MatIcon>(), icon => icon.Icon == "check-circle");
+        var tip = Assert.IsAssignableFrom<Visual>(ToolTip.GetTip(macBook));
+        Assert.Contains("Maus ist hier", TextsOf(tip));
+        Assert.Contains("macOS · 192.168.178.42", TextsOf(tip));
+        Assert.Contains("Antwortzeit 3 ms", TextsOf(tip));
+        Assert.Contains("Geht mit: Zwischenablage, Dateien", TextsOf(tip));
+        var livingRoom = overview.Arrangement.Tiles.First(tile => tile.Computer.Id == SampleData.LivingRoomId).Tile;
+        Assert.Contains(Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(livingRoom).OfType<MatDesktop.MatIcon>(), icon => icon.Icon == "power");
+
+        // pausing: the button pauses the engine; paused, the page says so and the button goes on
+        Assert.True(overview.PauseButton.IsVisible);
+        Assert.Equal("Pausieren", Avalonia.Automation.AutomationProperties.GetName(overview.PauseButton));
+        Click(overview.PauseButton);
+        Assert.True(GlideEngine.IsPaused);
+        GlideEngine.SetPaused(false);
+        overview.StatusOverride = SampleData.Status(GlideMode.Local) with { IsPaused = true };
+        overview.Refresh();
+        Settle(window);
+        Assert.Equal("Fortsetzen", Avalonia.Automation.AutomationProperties.GetName(overview.PauseButton));
+        Assert.Contains("Pausiert – nichts gleitet", TextsOf(overview));
+        var me = ComputerService.Self();
+        var selfTile = overview.Arrangement.Tiles.First(tile => tile.Computer.Id == me.Id).Tile;
+        Assert.Contains(Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(selfTile).OfType<MatDesktop.MatIcon>(), icon => icon.Icon == "pause");
+        overview.StatusOverride = SampleData.Status();
+        overview.Refresh();
+        Settle(window);
 
         // drag: the Surface to the right of the MacBook
         var surface = overview.Arrangement.Tiles.First(tile => tile.Computer.Id == SampleData.SurfaceId).Tile;

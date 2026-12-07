@@ -24,6 +24,9 @@ mit echter Maus. Bitte auf einem Mac prüfen:
 6d. **Flüssig (UDP):** beim ersten Start fragt die macOS-Firewall evtl., ob ThixGlide eingehende Verbindungen annehmen darf – erlauben. Die Maus
    gleitet in beide Richtungen ohne Ruckeln (auch im WLAN); im Protokoll steht beim Hinübergleiten „moves as datagrams“ samt „round trip“.
    Steht dort „its datagrams do not arrive“, blockiert eine Firewall UDP 24860 (die Maus geht dann über die Verbindung, zäher).
+6e. **Pausieren und Taste:** Menüleiste › „Pausieren“ – die Maus des PCs hält am Rand zum Mac an; „Fortsetzen“. Einstellungen › Teilen ›
+   „Wechseln nur mit gedrückter Taste“ = Control: ohne Taste bleibt die Maus am Rand, mit gehaltener Control-Taste gleitet sie. Danach am Mac
+   prüfen, ob Control „hängt“ (ein Klick wirkt wie Rechtsklick) – dann bitte melden.
 7. **Menüleiste:** das Symbol (Vorlage, hell/dunkel), das Menü (verbundene Computer, Maus zurückholen, Koppeln, Teilen aus/ein).
 8. **Nach einem Update:** fragt macOS die Bedienungshilfen neu ab (Ad-hoc-Signatur), bitte notieren.
 

@@ -13,8 +13,8 @@ namespace ThixGlide.Pages;
 
 /// <summary>
 /// "Übersicht": where mouse and keyboard are, the numbers (connected, paired), the arrangement of the computers as tiles to drag, the computers
-/// found in the network that are not paired yet, and the actions: Computer koppeln …, Kopplungscode anzeigen, Maus zurückholen, and – with a
-/// gap – Teilen aus / ein.
+/// found in the network that are not paired yet, and the actions: Computer koppeln …, Kopplungscode anzeigen, Maus zurückholen, Pausieren /
+/// Fortsetzen, and – with a gap – Teilen aus / ein.
 /// </summary>
 public sealed class OverviewPage : UserControl, IGlidePage
 {
@@ -29,6 +29,7 @@ public sealed class OverviewPage : UserControl, IGlidePage
     private readonly Button _pairButton = PageLayout.Primary("plus", "Computer koppeln …");
     private readonly Button _codeButton = PageLayout.Button("key", "Kopplungscode anzeigen");
     private readonly Button _homeButton = PageLayout.Button("home", "Maus zurückholen");
+    private readonly Button _pauseButton = PageLayout.Button("pause", "Pausieren");
     private readonly Button _sharingButton = PageLayout.Button("power", "Teilen ausschalten");
     private GlideStatus _status = GlideStatus.Stopped;
     private bool _stateNote;
@@ -59,6 +60,7 @@ public sealed class OverviewPage : UserControl, IGlidePage
         _pairButton.Click += async (_, _) => await PairAsync(new PairDialog());
         _codeButton.Click += async (_, _) => await new PairingCodeDialog().ShowOverAsync(Ui.WindowOf(this));
         _homeButton.Click += (_, _) => GlideEngine.ReturnHome();
+        _pauseButton.Click += (_, _) => GlideEngine.SetPaused(!GlideEngine.IsPaused);
         _sharingButton.Click += (_, _) => SettingsService.SetSharing(!SettingsService.Get().IsSharingEnabled);
         ActionBar.SetSeparated(_sharingButton, true);
 
@@ -97,7 +99,7 @@ public sealed class OverviewPage : UserControl, IGlidePage
                 tiles,
                 arrangementCard,
                 _foundCard,
-                new ActionBar { Margin = new Thickness(0, 18, 0, 0), Children = { _pairButton, _codeButton, _homeButton, _sharingButton } },
+                new ActionBar { Margin = new Thickness(0, 18, 0, 0), Children = { _pairButton, _codeButton, _homeButton, _pauseButton, _sharingButton } },
             },
         };
         Content = new ScrollViewer { Content = new Border { Padding = PageLayout.PageMargin, Child = body } };
@@ -120,6 +122,8 @@ public sealed class OverviewPage : UserControl, IGlidePage
     public Button CodeButton => _codeButton;
 
     public Button HomeButton => _homeButton;
+
+    public Button PauseButton => _pauseButton;
 
     public Button SharingButton => _sharingButton;
 
@@ -148,7 +152,10 @@ public sealed class OverviewPage : UserControl, IGlidePage
         {
             GlideMode.Sending => "Strg+Alt+Esc holt sie zurück",
             GlideMode.Receiving => $"Maus und Tastatur von {_status.ActiveComputerName}",
-            _ => _status.IsRunning ? "Zum Rand bewegen, um hinüberzugleiten" : "Teilen ist aus",
+            _ => !_status.IsRunning ? "Teilen ist aus"
+                : _status.IsPaused ? "Pausiert – nichts gleitet"
+                : settings.SwitchKey != SwitchKey.None ? $"{Texts.SwitchKeyName(settings.SwitchKey)} halten und zum Rand bewegen"
+                : "Zum Rand bewegen, um hinüberzugleiten",
         });
         _connectedTile.Value = _status.Links.Count.ToString(System.Globalization.CultureInfo.CurrentCulture);
         _connectedTile.SetDetail(_status.Links.Count == 0 ? "Noch kein Computer verbunden" : string.Join(", ", _status.Links.Select(link => link.Name)),
@@ -165,6 +172,7 @@ public sealed class OverviewPage : UserControl, IGlidePage
         var note = _status.Problem is { } problem ? (problem, InfoSeverity.Warning)
             : requests.Count > 0 ? ($"„{requests[0].Peer.Name}“ möchte Maus und Tastatur teilen – bitte im Fenster der Anfrage erlauben oder ablehnen.", InfoSeverity.Info)
             : !settings.IsSharingEnabled ? ("Teilen ist ausgeschaltet: ThixGlide verbindet sich mit niemandem.", InfoSeverity.Info)
+            : _status.IsPaused ? ("Pausiert: Die Maus bleibt auf diesem Computer, und keine andere kommt herein. Die Verbindungen bleiben – „Fortsetzen“ gleitet wieder.", InfoSeverity.Info)
             : ((string, InfoSeverity)?)null;
         if (note is { } shown)
         {
@@ -181,6 +189,10 @@ public sealed class OverviewPage : UserControl, IGlidePage
         ShowFound(computers);
         _pairButton.IsEnabled = _codeButton.IsEnabled = !locked && settings.IsSharingEnabled && !AccessPolicy.IsNetworkDisabled;
         _homeButton.IsVisible = _status.Mode == GlideMode.Sending;
+        _pauseButton.IsVisible = settings.IsSharingEnabled && _status.IsRunning;
+        var pauseLabel = (IconLabel)_pauseButton.Content!;
+        (pauseLabel.Icon, pauseLabel.Text) = _status.IsPaused ? ("play", "Fortsetzen") : ("pause", "Pausieren");
+        Avalonia.Automation.AutomationProperties.SetName(_pauseButton, pauseLabel.Text);
         ((IconLabel)_sharingButton.Content!).Text = settings.IsSharingEnabled ? "Teilen ausschalten" : "Teilen einschalten";
         Avalonia.Automation.AutomationProperties.SetName(_sharingButton, settings.IsSharingEnabled ? "Teilen ausschalten" : "Teilen einschalten");
     }

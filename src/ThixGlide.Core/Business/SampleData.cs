@@ -137,8 +137,8 @@ public static class SampleData
     public static GlideStatus Status(GlideMode mode = GlideMode.Sending) => new(true, mode, mode == GlideMode.Local ? null : MacBookId,
         mode == GlideMode.Local ? "" : "MacBook Air",
         [
-            new LinkInfo(MacBookId, "MacBook Air", ComputerPlatform.MacOS, "192.168.178.42", AppClock.UtcNow.AddMinutes(-42), true),
-            new LinkInfo(SurfaceId, "Surface", ComputerPlatform.Windows, "192.168.178.57", AppClock.UtcNow.AddMinutes(-7), false),
+            new LinkInfo(MacBookId, "MacBook Air", ComputerPlatform.MacOS, "192.168.178.42", AppClock.UtcNow.AddMinutes(-42), true, RoundTrip: 3.2),
+            new LinkInfo(SurfaceId, "Surface", ComputerPlatform.Windows, "192.168.178.57", AppClock.UtcNow.AddMinutes(-7), false, RoundTrip: 14.4),
         ], null);
 
     /// <summary>A request of the pictures, as it waits for an answer.</summary>

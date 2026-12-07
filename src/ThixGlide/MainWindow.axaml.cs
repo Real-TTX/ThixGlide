@@ -76,13 +76,18 @@ public partial class MainWindow : MatWindow
 
         StatusButton.Click += (_, _) =>
         {
-            if (GlideEngine.Status.Mode == GlideMode.Sending)
+            var status = GlideEngine.Status;
+            if (status.Mode == GlideMode.Sending)
             {
                 GlideEngine.ReturnHome();
             }
+            else if (!SettingsService.Get().IsSharingEnabled)
+            {
+                SettingsService.SetSharing(true);
+            }
             else
             {
-                SettingsService.SetSharing(!SettingsService.Get().IsSharingEnabled);
+                GlideEngine.SetPaused(!status.IsPaused);
             }
         };
         _sizeTimer.Tick += (_, _) =>
@@ -285,7 +290,7 @@ public partial class MainWindow : MatWindow
 
     // ---- The middle of the title bar ------------------------------------------------------------------------------------
 
-    /// <summary>"Maus hier · 2 verbunden", "Maus bei MacBook Air – zurückholen", "Teilen aus – einschalten".</summary>
+    /// <summary>"Maus hier · 2 verbunden", "Maus bei MacBook Air – zurückholen", "Pausiert – fortsetzen", "Teilen aus – einschalten".</summary>
     private void RefreshStatus()
     {
         var status = GlideEngine.Status;
@@ -294,9 +299,10 @@ public partial class MainWindow : MatWindow
         (StatusIcon.Icon, StatusText.Text, var tip, var name) = status.Mode switch
         {
             GlideMode.Sending => ("home", $"Maus bei {status.ActiveComputerName} – zurückholen", "Maus und Tastatur zurück auf diesen Computer (Strg+Alt+Esc)", "Maus zurückholen"),
-            GlideMode.Receiving => ("arrow-up", $"Gesteuert von {status.ActiveComputerName}", "Teilen ausschalten", "Teilen ausschalten"),
+            GlideMode.Receiving => ("arrow-up", $"Gesteuert von {status.ActiveComputerName}", $"Pausieren: die Maus von {status.ActiveComputerName} geht zurück, nichts gleitet mehr", "Pausieren"),
             _ when !sharing => ("power", "Teilen aus – einschalten", "Maus und Tastatur wieder mit den anderen Computern teilen", "Teilen einschalten"),
-            _ => ("arrow-up", $"Maus hier · {connected}", "Teilen ausschalten (niemand verbindet sich)", "Teilen ausschalten"),
+            _ when status.IsPaused => ("play", $"Pausiert · {connected} – fortsetzen", "Fortsetzen: die Maus gleitet wieder über den Rand", "Fortsetzen"),
+            _ => ("arrow-up", $"Maus hier · {connected}", "Pausieren: nichts gleitet herüber oder hinüber (die Verbindungen bleiben)", "Pausieren"),
         };
         ToolTip.SetTip(StatusButton, tip);
         AutomationProperties.SetName(StatusButton, name);

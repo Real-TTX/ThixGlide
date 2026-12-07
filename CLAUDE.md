@@ -30,6 +30,7 @@ title bar, menu, tray, setup window), SQLite (Microsoft.Data.Sqlite). The app fo
   (when it was changed by hand + id/column/row of every computer). `GlideLink` queues outgoing messages (the input hooks never wait for the
   network). An unknown kind is skipped (an older version ignores Arrangement). Offers of files: Files (dragged), ClipboardFiles,
   ClipboardImage (id, count, bytes, first name), FilesWanted (id). Ping / Pong carry a stamp: the round trip (`GlideLink.RoundTrip`, in the log).
+  Paused (Down: paused or on again).
 - **Moves as datagrams** (`Network/MoveDatagrams`: `MoveDatagram`, `DatagramSocket`; `GlideLink.SendMove`): with a computer whose Hello says
   `MoveDatagrams` (older versions get Move messages as before) a link sends the **total** of all its moves (`MoveTotal`: number, x, y – the
   number counts up) at most every 2 ms as a UDP datagram on the port of the same number (AES-256-GCM, a key derived from the key of the frames
@@ -91,6 +92,15 @@ title bar, menu, tray, setup window), SQLite (Microsoft.Data.Sqlite). The app fo
   on both sides); an Enter while sending to a third computer sends that one Release. Every glide is in the log (start line with version,
   system and screens; Enter with edge, point, screens and a missing permission; the first three moves with the pointer state – shown, hidden,
   suppressed after touch –; Leave, home, given back) – the protocol to look at when a pointer goes somewhere odd.
+- **Pausing** (`GlideEngine.SetPaused`, `IsPaused`; title bar, tray, overview): nothing glides to or from this computer – its mouse comes home
+  (Release), a mouse that is here goes back (`GiveBack`), every link hears Paused (a new link hears it first), and an Enter that comes anyway
+  (an older version) is answered with Release at once. A computer that heard Paused from a neighbour (`PausedPeers`, `LinkInfo.IsPaused`)
+  keeps its mouse at the edge to it (OnLocalMove, OnLeave). Kept while the app runs, not in the settings. **The key of a glide**
+  (`AppSettings.SwitchKey`: Control, Alt, Shift; `IInputPlatform.IsKeyDown` – GetAsyncKeyState, CGEventSourceFlagsState): this computer's
+  mouse glides over an edge only while it is held – here (the system says) and over there (the captured modifiers; a key held here when the
+  capture began counts until its key up comes captured – Windows lets go of it locally at once, else its swallowed key up left it stuck).
+  The receiver says Leave once per push and again every 300 ms while the pointer keeps pressing (the key may be pressed only then) – never
+  again while the left button is down (a window dragged against the edge); "is next, but …" is logged once per 10 s.
 - **The arrangement between connected computers** (no cloud needed): `AppSettings.ArrangementChangedOn` is set when a person arranges
   (`ComputerService.Move`, a place in the form); `ArrangementChanged` → the engine sends Arrangement to every link, and every new link
   hears it first. `ComputerService.ApplyArrangement`: newer than the own → every computer both know goes to its place there, one only this
@@ -123,6 +133,9 @@ title bar, menu, tray, setup window), SQLite (Microsoft.Data.Sqlite). The app fo
   through disarmed, give back, crossing Enters, Ctrl+Alt+Esc, a switched-off computer dropped), settings, policies, discovery), `MoveTests`
   (datagrams sealed and opened, a burst made one, the engine against a "Mac" with its own UDP socket: datagrams ahead of their Enter, lost,
   late, the total before a click, this mouse over there as datagrams, the total at rest, kept awake, an older version gets Move messages),
+  `PauseTests` (paused: the edge does nothing, the other computer hears it, an Enter is given back, home when paused over there, given back
+  when paused while receiving; a paused neighbour keeps the mouse here, a new link hears the pause first; the switch key here and over there;
+  Leave said again while pressing, not while dragging; `TestMac` is the other computer of these and the move tests),
   `TransferTests` (offer messages, safe names, the engine against the "Mac" with its own listener: files carried in and let go → the folder under the pointer with
   " (2)" and "../" dropped, an image of its clipboard; files dragged to the edge → offered, held, fetched by it; a stranger refused; copied
   files once per copy), `SyncTests` (two computers against `FakeCloud`: the arrangement, a pairing
@@ -173,10 +186,11 @@ src/ThixGlide            (Avalonia app)
                          Kopplungen, Übertragungen; foot: cloud state, version = About; IGlidePage.Refresh (F5); Ctrl/Cmd+1…4, +N pair, +, settings, +B fold
   Pages/                 OverviewPage (tiles, ArrangementView, found in the network, actions), ComputersPage (+ ComputerForm: Allgemein | Verbindung |
                          Optionen | Sicherheit), PairingsPage (+ PairingDetails), TransfersPage (the queue), SettingsPage (Allgemein | Teilen | Cloud | Updates | Erweitert), AboutPage
-  Controls/              ArrangementView (ONE code base: tiles, free places, bridges, drag and drop), ListToolbar, DataTable (+ Pager), PageLayout + FormFields,
+  Controls/              ArrangementView (ONE code base: tiles – the state as a symbol in the corner, the words and details (system, address,
+                         paired, round trip, what goes along) in the tooltip –, free places, bridges, drag and drop), ListToolbar, DataTable (+ Pager), PageLayout + FormFields,
                          ActionBar, IconLabel, InfoBar, FormErrors, StatTile, TilePanel, ChartPaint, DataColors
   Dialogs/               PairingDialogs (GlideDialog, PairDialog, PairingCodeDialog, PairingRequestDialog), ConfirmDialog, ProblemReportDialog
-  Tray/ Setup/           TrayIcon (connected computers, Maus zurückholen, Computer koppeln …, Kopplungscode anzeigen …, Teilen aus/ein), ThixGlideSetup
+  Tray/ Setup/           TrayIcon (connected computers, Maus zurückholen, Pausieren / Fortsetzen, Computer koppeln …, Kopplungscode anzeigen …, Teilen aus/ein), ThixGlideSetup
   Texts                  the German words of the model values
 tests/ThixGlide.Tests    CoreTests, TransferTests, SyncTests, UiTests, PlatformTests; TestData, FakeCloud = MatCloud's general sync in memory
 ```
