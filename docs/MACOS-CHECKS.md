@@ -21,6 +21,9 @@ mit echter Maus. Bitte auf einem Mac prüfen:
 6b. **Dateien ziehen PC → Mac:** vom PC aus Dateien über den Rand ziehen, am Mac über dem Schreibtisch loslassen (→ Schreibtisch), über
    einem Finder-Fenster (→ dessen Ordner; macOS fragt einmal, ob ThixGlide den Finder steuern darf), sonst → Downloads.
 6c. **Mit der Maus des PCs am Mac** eine Datei im Finder greifen und über den Rand zum PC ziehen, dort loslassen.
+6d. **Flüssig (UDP):** beim ersten Start fragt die macOS-Firewall evtl., ob ThixGlide eingehende Verbindungen annehmen darf – erlauben. Die Maus
+   gleitet in beide Richtungen ohne Ruckeln (auch im WLAN); im Protokoll steht beim Hinübergleiten „moves as datagrams“ samt „round trip“.
+   Steht dort „its datagrams do not arrive“, blockiert eine Firewall UDP 24860 (die Maus geht dann über die Verbindung, zäher).
 7. **Menüleiste:** das Symbol (Vorlage, hell/dunkel), das Menü (verbundene Computer, Maus zurückholen, Koppeln, Teilen aus/ein).
 8. **Nach einem Update:** fragt macOS die Bedienungshilfen neu ab (Ad-hoc-Signatur), bitte notieren.
 

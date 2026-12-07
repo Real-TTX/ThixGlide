@@ -1,4 +1,6 @@
 using System.Buffers.Binary;
+using System.Diagnostics;
+using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -21,6 +23,9 @@ public sealed record PeerInfo(Guid ComputerId, string Name, ComputerPlatform Pla
 {
     /// <summary>What the connection is for (null: the link of mouse and keyboard; else <see cref="TransferPurpose"/>).</summary>
     public string? Purpose { get; init; }
+
+    /// <summary>It understands moves as totals and datagrams (<see cref="Hello.MoveDatagrams"/>).</summary>
+    public bool MoveDatagrams { get; init; }
 }
 
 /// <summary>
@@ -39,24 +44,45 @@ public sealed class FrameStream(Stream stream) : IDisposable
     {
         _send = new AesGcm(sendKey, 16);
         _receive = new AesGcm(receiveKey, 16);
+        DatagramSendKey = MoveDatagram.KeyOf(sendKey);
+        DatagramReceiveKey = MoveDatagram.KeyOf(receiveKey);
     }
 
-    public async Task WriteAsync(byte[] payload, CancellationToken cancellationToken)
+    /// <summary>The key of the <see cref="MoveDatagram"/>s this side sends (derived from the key of its frames; null before the handshake).</summary>
+    public byte[]? DatagramSendKey { get; private set; }
+
+    /// <summary>The key of the <see cref="MoveDatagram"/>s the other side sends.</summary>
+    public byte[]? DatagramReceiveKey { get; private set; }
+
+    public Task WriteAsync(byte[] payload, CancellationToken cancellationToken) => WriteAsync([payload], cancellationToken);
+
+    /// <summary>Writes several frames at once (one write: a burst of messages goes out together).</summary>
+    public async Task WriteAsync(IReadOnlyList<byte[]> payloads, CancellationToken cancellationToken)
     {
         await _writeGate.WaitAsync(cancellationToken);
         try
         {
-            var body = payload;
-            if (_send is { } aes)
+            var length = payloads.Sum(payload => 4 + payload.Length + (_send is null ? 0 : 16));
+            var frames = new byte[length];
+            var at = 0;
+            foreach (var payload in payloads)
             {
-                body = new byte[payload.Length + 16];
-                aes.Encrypt(Nonce(_sendCounter++), payload, body.AsSpan(0, payload.Length), body.AsSpan(payload.Length));
+                var bodyLength = payload.Length + (_send is null ? 0 : 16);
+                BinaryPrimitives.WriteInt32BigEndian(frames.AsSpan(at), bodyLength);
+                at += 4;
+                if (_send is { } aes)
+                {
+                    aes.Encrypt(Nonce(_sendCounter++), payload, frames.AsSpan(at, payload.Length), frames.AsSpan(at + payload.Length, 16));
+                }
+                else
+                {
+                    payload.CopyTo(frames, at);
+                }
+
+                at += bodyLength;
             }
 
-            var frame = new byte[4 + body.Length];
-            BinaryPrimitives.WriteInt32BigEndian(frame, body.Length);
-            body.CopyTo(frame, 4);
-            await stream.WriteAsync(frame, cancellationToken);
+            await stream.WriteAsync(frames, cancellationToken);
             await stream.FlushAsync(cancellationToken);
         }
         finally
@@ -304,7 +330,7 @@ public static class GlideHandshake
     }
 
     private static PeerInfo PeerOf(Hello hello, string address) => new(hello.ComputerId, hello.Name.Trim().Length > 0 ? hello.Name.Trim() : "Unbenannt",
-        hello.Platform, hello.PublicKey, DeviceIdentity.FingerprintOf(hello.PublicKey), hello.Port, address) { Purpose = hello.Purpose };
+        hello.Platform, hello.PublicKey, DeviceIdentity.FingerprintOf(hello.PublicKey), hello.Port, address) { Purpose = hello.Purpose, MoveDatagrams = hello.MoveDatagrams };
 
     private static byte[] SharedSecret(ECDiffieHellman session, string theirSessionKey)
     {
@@ -352,17 +378,61 @@ public static class GlideHandshake
 }
 
 /// <summary>
-/// An established, encrypted connection to another computer: messages go out through a queue (the input hooks never wait for the network),
-/// a reader raises <see cref="MessageReceived"/>, pings every 3 s keep it alive and notice a computer that went away (10 s of silence).
+/// An established, encrypted connection to another computer: messages go out through a queue (the input hooks never wait for the network; a
+/// burst goes out in one write, moves waiting in it are summed), a reader raises <see cref="MessageReceived"/>, pings every 3 s keep it alive,
+/// notice a computer that went away (10 s of silence) and measure the round trip.
+///
+/// <b>Moves</b> (<see cref="SendMove"/>; with a computer that understands it, <see cref="PeerInfo.MoveDatagrams"/>): the link sums them up to a
+/// <see cref="MoveTotal"/> and sends that – at most every 2 ms – as a <see cref="MoveDatagram"/> as soon as the other side said they arrive
+/// (<see cref="MessageKind.DatagramsArrive"/>), else on the link. The total also goes on the link before Enter (where the moves start from),
+/// before a button and the wheel (they land where the pointer is) and when the mouse rests (a lost datagram). While this computer's mouse is over
+/// there, a datagram goes at least every 50 ms: Wi-Fi of the other computer dozes off between packets, and its first move came up to 100 ms late.
+/// The receiving side turns totals into moves (<see cref="MessageKind.Move"/> for <see cref="MessageReceived"/>) while <see cref="ReceivesMoves"/>
+/// says so; a datagram that overtook its Enter waits for <see cref="ReplayPendingMoves"/>.
 /// </summary>
 public sealed class GlideLink : IDisposable
 {
+    /// <summary>The shortest time between two totals: a mouse reports up to 8000 times a second, 500 totals are plenty and gentle on Wi-Fi.</summary>
+    private static readonly long TotalGap = Stopwatch.Frequency / 500;
+
+    /// <summary>The mouse rested this long: its total goes on the link as well (the last datagram may have been lost).</summary>
+    private static readonly long RestTime = Stopwatch.Frequency / 40;
+
+    /// <summary>While the mouse is over there: a datagram at least this often (keeps the Wi-Fi of the other computer awake).</summary>
+    private static readonly long KeepAwakeGap = Stopwatch.Frequency / 20;
+
     private readonly FrameStream _frames;
     private readonly TcpClient? _client;
     private readonly Channel<byte[]> _outgoing = Channel.CreateBounded<byte[]>(new BoundedChannelOptions(4096) { FullMode = BoundedChannelFullMode.DropOldest, SingleReader = true });
     private readonly CancellationTokenSource _stop = new();
+    private readonly object _sendGate = new();
+    private readonly object _receiveGate = new();
+    private readonly AesGcm? _datagramSend;
+    private readonly AesGcm? _datagramReceive;
+    private readonly long[] _roundTrips = new long[20];
     private long _lastReceived = Environment.TickCount64;
     private int _closed;
+    private Timer? _ticker;
+
+    // ---- sending moves (under _sendGate)
+    private long _movedX;
+    private long _movedY;
+    private MoveTotal _sent;
+    private MoveTotal _onLink;
+    private long _lastMoveAt;
+    private long _lastTotalAt;
+    private long _lastDatagramAt;
+    private long _lastProbeAt;
+    private bool _datagramsArrive;
+    private long _datagramsSent;
+
+    // ---- receiving moves (under _receiveGate)
+    private MoveTotal _received;
+    private MoveTotal? _pending;
+    private bool _saidDatagramsArrive;
+    private long _datagramsReceived;
+
+    private int _roundTripCount;
 
     public GlideLink(PeerInfo peer, FrameStream frames, TcpClient? client, bool isOutgoing)
     {
@@ -373,6 +443,12 @@ public sealed class GlideLink : IDisposable
         if (client is not null)
         {
             client.NoDelay = true;
+        }
+
+        if (peer.MoveDatagrams && frames.DatagramSendKey is { } send && frames.DatagramReceiveKey is { } receive)
+        {
+            _datagramSend = new AesGcm(send, 16);
+            _datagramReceive = new AesGcm(receive, 16);
         }
     }
 
@@ -385,23 +461,159 @@ public sealed class GlideLink : IDisposable
 
     public bool IsClosed => _closed != 0;
 
+    /// <summary>The socket the datagrams of moves go out on and come in from (null: moves only on the link). Set before <see cref="Start"/>.</summary>
+    public DatagramSocket? Datagrams { get; set; }
+
+    /// <summary>Where this computer's datagrams go: the address of the other computer, the port it listens on (tests: their own socket).</summary>
+    public IPEndPoint? DatagramTarget { get; set; }
+
+    /// <summary>This computer moves its pointer with the moves of the other one now (null: always) – else a datagram waits for Enter.</summary>
+    public Func<bool>? ReceivesMoves { get; set; }
+
+    /// <summary>This computer's mouse is over there now (null: never) – datagrams keep its Wi-Fi awake.</summary>
+    public Func<bool>? SendsMoves { get; set; }
+
+    /// <summary>How the moves travel to the other computer – for the log.</summary>
+    public string MovesWay
+    {
+        get
+        {
+            lock (_sendGate)
+            {
+                return !Peer.MoveDatagrams ? "moves on the link (older ThixGlide there)"
+                    : _datagramsArrive ? $"moves as datagrams ({_datagramsSent} sent)"
+                    : "moves on the link (its datagrams do not arrive: firewall for UDP?)";
+            }
+        }
+    }
+
+    /// <summary>The round trip of the last pings (median, longest; milliseconds) – null before the first answer (or an older version there).</summary>
+    public (double Median, double Longest)? RoundTrip
+    {
+        get
+        {
+            lock (_roundTrips)
+            {
+                if (_roundTripCount == 0)
+                {
+                    return null;
+                }
+
+                var known = _roundTrips.Take(Math.Min(_roundTripCount, _roundTrips.Length)).Order().ToList();
+                var milliseconds = 1000.0 / Stopwatch.Frequency;
+                return (known[known.Count / 2] * milliseconds, known[^1] * milliseconds);
+            }
+        }
+    }
+
     public event EventHandler<GlideMessage>? MessageReceived;
 
     public event EventHandler<string>? Closed;
 
     public void Start()
     {
+        if (DatagramTarget is null && Datagrams is not null && (_client?.Client.RemoteEndPoint as IPEndPoint)?.Address is { } address)
+        {
+            DatagramTarget = new IPEndPoint(address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address, Peer.Port > 0 ? Peer.Port : GlideProtocol.DefaultPort);
+        }
+
         _ = Task.Run(WriteLoopAsync);
         _ = Task.Run(ReadLoopAsync);
         _ = Task.Run(PingLoopAsync);
+        if (Peer.MoveDatagrams)
+        {
+            _ticker = new Timer(_ => Tick(), null, 0, 25);
+        }
     }
 
-    /// <summary>Queues a message (never blocks).</summary>
+    /// <summary>Queues a message (never blocks). Enter, a button and the wheel take the total of the moves along first.</summary>
     public void Send(GlideMessage message)
     {
-        if (!IsClosed)
+        if (IsClosed)
         {
-            _outgoing.Writer.TryWrite(message.Encode());
+            return;
+        }
+
+        if (Peer.MoveDatagrams && message.Kind is MessageKind.Enter or MessageKind.Button or MessageKind.Wheel)
+        {
+            lock (_sendGate)
+            {
+                TotalOnLink();
+                Enqueue(message);
+            }
+
+            return;
+        }
+
+        Enqueue(message);
+    }
+
+    /// <summary>A move of this computer's mouse while it is over there (the input hook: never blocks, never waits for the network).</summary>
+    public void SendMove(int dx, int dy)
+    {
+        if (IsClosed || (dx == 0 && dy == 0))
+        {
+            return;
+        }
+
+        if (!Peer.MoveDatagrams)
+        {
+            Enqueue(GlideMessage.Move(dx, dy));
+            return;
+        }
+
+        lock (_sendGate)
+        {
+            _movedX += dx;
+            _movedY += dy;
+            _lastMoveAt = Stopwatch.GetTimestamp();
+            if (_lastMoveAt - _lastTotalAt >= TotalGap)
+            {
+                SendTotal();
+            }
+        }
+    }
+
+    /// <summary>A datagram of the other computer (the receive thread of <see cref="Datagrams"/>).</summary>
+    public void ReceiveDatagram(byte[] datagram)
+    {
+        if (IsClosed || _datagramReceive is null)
+        {
+            return;
+        }
+
+        var tell = false;
+        lock (_receiveGate)
+        {
+            if (IsClosed || MoveDatagram.Open(_datagramReceive, datagram) is not { } total)
+            {
+                return;
+            }
+
+            _datagramsReceived++;
+            if (!_saidDatagramsArrive)
+            {
+                _saidDatagramsArrive = tell = true;
+            }
+
+            Take(total, onLink: false);
+        }
+
+        if (tell)
+        {
+            Enqueue(GlideMessage.Simple(MessageKind.DatagramsArrive));
+        }
+    }
+
+    /// <summary>The pointer came in (Enter): a total that arrived before it moves the pointer now.</summary>
+    public void ReplayPendingMoves()
+    {
+        lock (_receiveGate)
+        {
+            if (_pending is { } pending && pending.Number > _received.Number && (ReceivesMoves?.Invoke() ?? true))
+            {
+                Apply(pending);
+            }
         }
     }
 
@@ -413,6 +625,7 @@ public sealed class GlideLink : IDisposable
         }
 
         _stop.Cancel();
+        _ticker?.Dispose();
         _outgoing.Writer.TryComplete();
         try
         {
@@ -423,24 +636,229 @@ public sealed class GlideLink : IDisposable
         {
         }
 
+        lock (_sendGate)
+        {
+            _datagramSend?.Dispose();
+        }
+
+        lock (_receiveGate)
+        {
+            _datagramReceive?.Dispose();
+        }
+
         Closed?.Invoke(this, reason);
     }
 
     public void Dispose() => Close("Beendet");
 
-    private async Task WriteLoopAsync()
+    // ---- Sending moves ------------------------------------------------------------------------------------------------
+
+    /// <summary>The total of the moves goes out – as a datagram when they arrive, else on the link (under _sendGate).</summary>
+    private void SendTotal()
+    {
+        _sent = new MoveTotal(_sent.Number + 1, _movedX, _movedY);
+        _lastTotalAt = Stopwatch.GetTimestamp();
+        if (_datagramsArrive && SendDatagram(_sent))
+        {
+            return;
+        }
+
+        Enqueue(GlideMessage.TotalOf(_sent));
+        _onLink = _sent;
+    }
+
+    /// <summary>The total on the link, when the link does not have it yet (under _sendGate).</summary>
+    private void TotalOnLink()
+    {
+        if (_sent.X != _movedX || _sent.Y != _movedY)
+        {
+            _sent = new MoveTotal(_sent.Number + 1, _movedX, _movedY);
+            _lastTotalAt = Stopwatch.GetTimestamp();
+        }
+
+        if (_onLink.X != _sent.X || _onLink.Y != _sent.Y)
+        {
+            Enqueue(GlideMessage.TotalOf(_sent));
+            _onLink = _sent;
+        }
+    }
+
+    /// <summary>A datagram with the total as it is (a new number: never twice under one key).</summary>
+    private bool SendDatagram(MoveTotal total)
+    {
+        if (Datagrams is not { } socket || DatagramTarget is not { } target || _datagramSend is null || IsClosed)
+        {
+            return false;
+        }
+
+        if (!socket.Send(MoveDatagram.Seal(_datagramSend, socket.ComputerId, total), target))
+        {
+            return false;
+        }
+
+        _lastDatagramAt = Stopwatch.GetTimestamp();
+        _datagramsSent++;
+        return true;
+    }
+
+    /// <summary>
+    /// Every 25 ms: what waited for the gap goes out, a resting mouse puts its total on the link, datagrams are tried until they arrive, and
+    /// while the mouse is over there one goes at least every 50 ms.
+    /// </summary>
+    private void Tick()
+    {
+        if (IsClosed)
+        {
+            return;
+        }
+
+        // asked before the lock: the engine's lock is never taken inside this one
+        var mouseThere = SendsMoves?.Invoke() ?? false;
+        var now = Stopwatch.GetTimestamp();
+        lock (_sendGate)
+        {
+            if ((_sent.X != _movedX || _sent.Y != _movedY) && now - _lastTotalAt >= TotalGap)
+            {
+                SendTotal();
+            }
+
+            if ((_onLink.X != _movedX || _onLink.Y != _movedY) && now - _lastMoveAt >= RestTime)
+            {
+                TotalOnLink();
+            }
+
+            if (!_datagramsArrive)
+            {
+                // a probe: twice a second at first (the other side may not know this link yet), then every 3 s
+                var connectedFor = AppClock.UtcNow - ConnectedAt;
+                var probeGap = connectedFor < TimeSpan.FromSeconds(10) ? Stopwatch.Frequency / 2 : Stopwatch.Frequency * 3;
+                if (now - _lastProbeAt >= probeGap)
+                {
+                    _lastProbeAt = now;
+                    _sent = _sent with { Number = _sent.Number + 1 };
+                    SendDatagram(_sent);
+                }
+            }
+            else if (mouseThere && now - _lastDatagramAt >= KeepAwakeGap)
+            {
+                _sent = _sent with { Number = _sent.Number + 1 };
+                SendDatagram(_sent);
+            }
+        }
+    }
+
+    // ---- Receiving moves ----------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// A total from the other computer (under _receiveGate). Newer than the last one: it moves the pointer – while this computer takes the moves
+    /// of that one; else a total on the link is where the next moves start from, and a datagram waits (it may have overtaken its Enter).
+    /// </summary>
+    private void Take(MoveTotal total, bool onLink)
+    {
+        if (total.Number <= _received.Number)
+        {
+            return;
+        }
+
+        if (ReceivesMoves?.Invoke() ?? true)
+        {
+            Apply(total);
+            return;
+        }
+
+        if (onLink)
+        {
+            _received = total;
+            if (_pending is { } pending && pending.Number <= total.Number)
+            {
+                _pending = null;
+            }
+        }
+        else if (_pending is not { } known || total.Number > known.Number)
+        {
+            _pending = total;
+        }
+    }
+
+    /// <summary>The pointer moves by what came since the last total (under _receiveGate: one move after the other).</summary>
+    private void Apply(MoveTotal total)
+    {
+        var (dx, dy) = total.Since(_received);
+        _received = total;
+        _pending = null;
+        if (dx != 0 || dy != 0)
+        {
+            Raise(GlideMessage.Move(dx, dy));
+        }
+    }
+
+    private void Raise(GlideMessage message)
     {
         try
         {
-            await foreach (var payload in _outgoing.Reader.ReadAllAsync(_stop.Token))
+            MessageReceived?.Invoke(this, message);
+        }
+        catch (Exception exception)
+        {
+            Log.Warning($"A message of {Peer.Name} failed: {exception.Message}");
+        }
+    }
+
+    // ---- The connection -----------------------------------------------------------------------------------------------
+
+    private void Enqueue(GlideMessage message)
+    {
+        if (!IsClosed)
+        {
+            _outgoing.Writer.TryWrite(message.Encode());
+        }
+    }
+
+    private async Task WriteLoopAsync()
+    {
+        var burst = new List<byte[]>();
+        try
+        {
+            while (await _outgoing.Reader.WaitToReadAsync(_stop.Token))
             {
-                await _frames.WriteAsync(payload, _stop.Token);
+                burst.Clear();
+                while (burst.Count < 256 && _outgoing.Reader.TryRead(out var payload))
+                {
+                    AddToBurst(burst, payload);
+                }
+
+                if (burst.Count > 0)
+                {
+                    await _frames.WriteAsync(burst, _stop.Token);
+                }
             }
         }
         catch (Exception exception) when (exception is IOException or OperationCanceledException or ObjectDisposedException or SocketException or InvalidOperationException)
         {
             Close("Die Verbindung wurde unterbrochen.");
         }
+    }
+
+    /// <summary>Moves waiting one after the other become one (the network was slower than the mouse): the pointer catches up at once.</summary>
+    internal static void AddToBurst(List<byte[]> burst, byte[] payload)
+    {
+        if (burst.Count > 0 && payload.Length > 0 && burst[^1] is { Length: > 0 } last && last[0] == payload[0])
+        {
+            if (payload[0] == (byte)MessageKind.MoveTotal)
+            {
+                burst[^1] = payload;
+                return;
+            }
+
+            if (payload[0] == (byte)MessageKind.Move && GlideMessage.Decode(last) is { } before && GlideMessage.Decode(payload) is { } after)
+            {
+                burst[^1] = GlideMessage.Move((int)Math.Clamp((long)before.X + after.X, int.MinValue, int.MaxValue),
+                    (int)Math.Clamp((long)before.Y + after.Y, int.MinValue, int.MaxValue)).Encode();
+                return;
+            }
+        }
+
+        burst.Add(payload);
     }
 
     private async Task ReadLoopAsync()
@@ -459,29 +877,59 @@ public sealed class GlideLink : IDisposable
                 switch (message.Kind)
                 {
                     case MessageKind.Ping:
-                        Send(GlideMessage.Simple(MessageKind.Pong));
+                        Enqueue(message.Stamp != 0 ? GlideMessage.Stamped(MessageKind.Pong, message.Stamp) : GlideMessage.Simple(MessageKind.Pong));
                         continue;
                     case MessageKind.Pong:
+                        if (message.Stamp != 0)
+                        {
+                            NoteRoundTrip(Stopwatch.GetTimestamp() - message.Stamp);
+                        }
+
                         continue;
                     case MessageKind.Bye:
                         Close($"„{Peer.Name}“ hat die Verbindung beendet.");
                         return;
+                    case MessageKind.MoveTotal:
+                        lock (_receiveGate)
+                        {
+                            Take(message.Total, onLink: true);
+                        }
+
+                        continue;
+                    case MessageKind.DatagramsArrive:
+                        lock (_sendGate)
+                        {
+                            if (!_datagramsArrive && Peer.MoveDatagrams)
+                            {
+                                _datagramsArrive = true;
+                                Log.Info($"{Peer.Name}: the datagrams arrive – moves go as datagrams to {DatagramTarget}");
+                            }
+                        }
+
+                        continue;
                 }
 
-                try
-                {
-                    MessageReceived?.Invoke(this, message);
-                }
-                catch (Exception exception)
-                {
-                    Log.Warning($"A message of {Peer.Name} failed: {exception.Message}");
-                }
+                Raise(message);
             }
         }
         catch (Exception exception) when (exception is IOException or OperationCanceledException or ObjectDisposedException or SocketException
                                               or EndOfStreamException or GlideConnectionException or InvalidOperationException)
         {
             Close(exception is GlideConnectionException glide ? glide.Message : "Die Verbindung wurde unterbrochen.");
+        }
+    }
+
+    private void NoteRoundTrip(long ticks)
+    {
+        if (ticks <= 0 || ticks > Stopwatch.Frequency * 60)
+        {
+            return;
+        }
+
+        lock (_roundTrips)
+        {
+            _roundTrips[_roundTripCount % _roundTrips.Length] = ticks;
+            _roundTripCount++;
         }
     }
 
@@ -498,7 +946,7 @@ public sealed class GlideLink : IDisposable
                     return;
                 }
 
-                Send(GlideMessage.Simple(MessageKind.Ping));
+                Enqueue(GlideMessage.Stamped(MessageKind.Ping, Stopwatch.GetTimestamp()));
             }
         }
         catch (OperationCanceledException)

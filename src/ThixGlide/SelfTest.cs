@@ -124,6 +124,23 @@ internal static class SelfTest
             return GlideProtocol.ComparisonCode(new byte[32]);
         });
 
+        await Check("moves as UDP datagrams (sealed, received, the wrong key refused)", async () =>
+        {
+            var sender = Guid.NewGuid();
+            var key = System.Security.Cryptography.RandomNumberGenerator.GetBytes(32);
+            using var aes = new System.Security.Cryptography.AesGcm(MoveDatagram.KeyOf(key), 16);
+            using var socket = new DatagramSocket(0, Guid.NewGuid());
+            var arrived = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+            socket.Received += (datagram, _) => arrived.TrySetResult(datagram);
+            socket.Start();
+            Ensure(socket.Send(MoveDatagram.Seal(aes, sender, new MoveTotal(7, 120, -45)), new IPEndPoint(IPAddress.Loopback, socket.Port)), "not sent");
+            var datagram = await arrived.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Ensure(MoveDatagram.SenderOf(datagram) == sender && MoveDatagram.Open(aes, datagram) == new MoveTotal(7, 120, -45), "datagram");
+            using var other = new System.Security.Cryptography.AesGcm(MoveDatagram.KeyOf(new byte[32]), 16);
+            Ensure(MoveDatagram.Open(other, datagram) is null, "opened with another key");
+            return $"UDP {socket.Port}";
+        });
+
         await Check("key map and edges", () =>
         {
             Ensure(KeyMap.FromWindows(0x1E, false, 0x41) == 0x04 && KeyMap.ToMac(0x04) == 0x00 && KeyMap.FromMac(0x37) == KeyMap.LeftGui, "key map");

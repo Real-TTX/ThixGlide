@@ -18,6 +18,9 @@ Zwischenablage. Zurück geht es genauso, oder jederzeit mit **Strg+Alt+Esc**.
   in „Downloads“. Am Zeiger drüben steht, was du trägst. Das geht in beide Richtungen (auch mit der Maus des anderen Computers) und über
   eine eigene verschlüsselte Verbindung, damit der Zeiger nie hinter einer großen Datei wartet.
 - **Übertragungen:** eine Warteschlange aller Uploads und Downloads mit Fortschritt, Ziel, Abbrechen und „Im Ordner zeigen“.
+- **Flüssig auch im WLAN:** die Bewegungen der Maus gehen als verschlüsselte UDP-Pakete mit der Gesamtposition – ein verlorenes Paket ersetzt das
+  nächste, keines wartet auf ein anderes. Klicks, Tasten und das Mausrad gehen weiter über die sichere Verbindung (sie dürfen nie verloren gehen),
+  und solange die Maus drüben ist, hält ThixGlide das WLAN des anderen Computers wach.
 - **Zwischenablage:** kopierter Text, ein kopiertes **Bild** und kopierte **Dateien** (bis 200 MB) gehen mit der Maus hinüber und kommen mit
   ihr zurück – drüben einfach einfügen (pro Computer ausschaltbar, Dateien ziehen ebenso).
 - **Einmal koppeln:** mit der **IP-Adresse** (oder dem Namen im Netzwerk) – der andere Computer **fragt einmal nach**, beide zeigen denselben
@@ -67,8 +70,9 @@ $1
   fragt Gatekeeper einmal (Rechtsklick › Öffnen). ThixGlide braucht die Erlaubnis **„Bedienungshilfen“** (Systemeinstellungen › Datenschutz &
   Sicherheit), um Maus und Tastatur zu lesen und zu steuern – Einstellungen › Teilen › „Erlauben …“ führt hin.
 
-ThixGlide muss auf **jedem** Computer laufen. Die Firewall muss **TCP 24860** (Verbindungen) und **UDP 24861** (Suche im Netzwerk) durchlassen;
-der Port ist einstellbar.
+ThixGlide muss auf **jedem** Computer laufen. Die Firewall muss **TCP 24860** (Verbindungen), **UDP 24860** (die Bewegungen der Maus) und
+**UDP 24861** (Suche im Netzwerk) durchlassen; der Port ist einstellbar. Ohne UDP 24860 gleitet die Maus auch, aber über die Verbindung – im
+WLAN spürbar zäher.
 
 ## So geht's
 

@@ -100,6 +100,9 @@ public static class GlideEngine
     private static readonly HashSet<ushort> ModifiersDown = [];
     private static IInputPlatform? _input;
     private static TcpListener? _listener;
+
+    /// <summary>The UDP socket on the port of the connections: the moves of every link as datagrams (null: not free – moves on the links).</summary>
+    private static DatagramSocket? _datagrams;
     private static CancellationTokenSource? _stop;
     private static GlideMode _mode = GlideMode.Local;
     private static Guid? _active;
@@ -251,6 +254,19 @@ public static class GlideEngine
             _listener = null;
         }
 
+        try
+        {
+            _datagrams = new DatagramSocket(settings.Port, SettingsService.ComputerId);
+            _datagrams.Received += OnDatagram;
+            _datagrams.Start();
+        }
+        catch (SocketException exception)
+        {
+            // not fatal: the moves go on the links (as before datagrams)
+            Log.Warning($"UDP port {settings.Port} is not free ({exception.SocketErrorCode}): moves go on the connections");
+            _datagrams = null;
+        }
+
         _input = InputPlatforms.Create();
         _input.HidePointerWhileCapturing = settings.HidePointerWhileAway;
         // a problem of the input even when it started (a remote desktop session: nobody sees the pointer)
@@ -303,6 +319,8 @@ public static class GlideEngine
         Backoff.Clear();
         _listener?.Stop();
         _listener = null;
+        _datagrams?.Dispose();
+        _datagrams = null;
         _input?.Dispose();
         _input = null;
         DiscoveryService.Stop();
@@ -700,6 +718,9 @@ public static class GlideEngine
             _computers = all;
         }
 
+        link.Datagrams = _datagrams;
+        link.ReceivesMoves = () => IsReceivingFrom(id);
+        link.SendsMoves = () => IsSendingTo(id);
         link.MessageReceived += OnMessage;
         link.Closed += OnLinkClosed;
         Links[id] = link;
@@ -848,6 +869,27 @@ public static class GlideEngine
         }
     }
 
+    private static bool IsSendingTo(Guid computerId)
+    {
+        lock (Gate)
+        {
+            return _mode == GlideMode.Sending && _active == computerId;
+        }
+    }
+
+    /// <summary>A datagram on the UDP port: to the link of the computer it names (its key tells whether it is true).</summary>
+    private static void OnDatagram(byte[] datagram, IPEndPoint from)
+    {
+        if (MoveDatagram.SenderOf(datagram) is { } sender && Links.TryGetValue(sender, out var link))
+        {
+            link.ReceiveDatagram(datagram);
+        }
+    }
+
+    /// <summary>"; moves as datagrams (12 sent), round trip 2 ms (longest 21 ms)" – how the moves travel, for the log.</summary>
+    private static string WayOf(GlideLink link) => $"; {link.MovesWay}" +
+        (link.RoundTrip is { } trip ? $", round trip {trip.Median:0} ms (longest {trip.Longest:0} ms)" : "");
+
     /// <summary>
     /// Another computer sends its mouse: the pointer comes in through <paramref name="edge"/>. Had both computers sent their mouse to each other
     /// at the same moment, the mouse of the computer with the smaller id goes over (the same rule on both sides – before, both received and
@@ -858,6 +900,8 @@ public static class GlideEngine
         var from = link.Peer.ComputerId;
         var goOn = false;
         Guid? abandoned = null;
+        var screens = input.Screens;
+        var entry = screens.EntryPoint(edge, fraction);
         lock (Gate)
         {
             if (_mode == GlideMode.Sending && _active == from && SettingsService.ComputerId.CompareTo(from) < 0)
@@ -871,6 +915,9 @@ public static class GlideEngine
                     abandoned = target;
                 }
 
+                // the pointer is at the entry point before the first move counts (a datagram may come at once)
+                _pointer = entry;
+                _movesLogged = 0;
                 _mode = GlideMode.Receiving;
                 _active = from;
                 _leaveEdge = null;
@@ -900,17 +947,11 @@ public static class GlideEngine
             previous.Send(GlideMessage.Simple(MessageKind.Release));
         }
 
-        var screens = input.Screens;
-        var entry = screens.EntryPoint(edge, fraction);
         input.MovePointer(entry.X, entry.Y);
-        lock (Gate)
-        {
-            _pointer = entry;
-            _movesLogged = 0;
-        }
-
         Log.Info($"Mouse from {link.Peer.Name}: in through the {edge.ToString().ToLowerInvariant()} edge at {fraction:0.00} → " +
-                 $"{entry.X},{entry.Y} (desktop {Describe(screens)}{(input.Problem is { } problem ? $"; problem: {problem}" : "")})");
+                 $"{entry.X},{entry.Y} (desktop {Describe(screens)}{(input.Problem is { } problem ? $"; problem: {problem}" : "")}{WayOf(link)})");
+        // moves that overtook the Enter (datagrams are faster than the connection) count now
+        link.ReplayPendingMoves();
         Raise();
     }
 
@@ -1626,7 +1667,7 @@ public static class GlideEngine
         }
 
         Drag?.ShowCarried(null, 0, 0);
-        Log.Info($"Mouse → {target.Name}: in through its {entryEdge.ToString().ToLowerInvariant()} edge at {fraction:0.00}{parked}");
+        Log.Info($"Mouse → {target.Name}: in through its {entryEdge.ToString().ToLowerInvariant()} edge at {fraction:0.00}{parked}{WayOf(link)}");
         link.Send(GlideMessage.Enter(entryEdge, fraction));
         if (files is not null)
         {
@@ -1832,6 +1873,7 @@ public static class GlideEngine
         Platform = ComputerService.CurrentPlatform,
         PublicKey = DeviceIdentity.PublicKey,
         Port = SettingsService.Get().Port,
+        MoveDatagrams = true,
     };
 
     private static List<LinkInfo> LinkInfos() =>
@@ -1881,7 +1923,7 @@ public static class GlideEngine
     {
         public void OnLocalMove(int x, int y, int dx, int dy) => GlideEngine.OnLocalMove(x, y, dx, dy);
 
-        public void OnCapturedMove(int dx, int dy) => OnCaptured(GlideMessage.Move(dx, dy));
+        public void OnCapturedMove(int dx, int dy) => ActiveLink()?.SendMove(dx, dy);
 
         public void OnCapturedButton(PointerButton button, bool down)
         {

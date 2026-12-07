@@ -19,6 +19,8 @@ namespace ThixGlide.Core.Network;
 ///  4. The computer that was called answers a <see cref="Verdict"/>: Accepted (paired, or the code was right), Waiting (a request: the person there
 ///     decides; both screens show the same six-digit comparison code from the transcript), or Refused.
 ///  5. Then <see cref="GlideMessage"/>s both ways: the pointer enters and leaves, moves, buttons, wheel, keys, the clipboard, pings.
+///  6. Moves of two computers that both say <see cref="Hello.MoveDatagrams"/> travel as <see cref="MoveTotal"/>s – <see cref="MoveDatagram"/>s on the
+///     UDP port of the same number (a lost one does not matter, none waits for another), on the connection when they do not arrive.
 /// </summary>
 public static class GlideProtocol
 {
@@ -111,6 +113,12 @@ public sealed record Hello
 
     /// <summary>What the connection is for: null = the link of mouse and keyboard; else a transfer of files (<see cref="TransferPurpose"/>).</summary>
     public string? Purpose { get; init; }
+
+    /// <summary>
+    /// This computer understands moves as totals (<see cref="MessageKind.MoveTotal"/>, <see cref="MoveDatagram"/>s on the UDP port of the same
+    /// number). An older version does not send it: it gets <see cref="MessageKind.Move"/>s as before.
+    /// </summary>
+    public bool MoveDatagrams { get; init; }
 }
 
 /// <summary>The second frame of each side (encrypted).</summary>
@@ -176,12 +184,31 @@ public enum MessageKind : byte
 
     /// <summary>The computer that wants an offer cannot call its owner (a firewall): the owner calls and delivers it.</summary>
     FilesWanted = 16,
+
+    /// <summary>
+    /// The total of the moves sent on this link so far (<see cref="MoveTotal"/>) – on the link when datagrams do not arrive, before Enter (where
+    /// the moves start from), before a button or the wheel (they land where the pointer is) and when the mouse rests (a datagram may be lost).
+    /// </summary>
+    MoveTotal = 17,
+
+    /// <summary>The datagrams of the other computer arrive here: from now on it sends its moves as datagrams.</summary>
+    DatagramsArrive = 18,
+}
+
+/// <summary>
+/// Where the pointer is, as the sum of all moves sent on a link: the <paramref name="Number"/> counts up with every total sent, so an older
+/// total (a datagram that came late, one that came again) is ignored, and a lost one does not matter – the next one holds its movement as well.
+/// </summary>
+public readonly record struct MoveTotal(long Number, long X, long Y)
+{
+    /// <summary>The movement from <paramref name="before"/> to this total (clamped to what a move can hold).</summary>
+    public (int Dx, int Dy) Since(MoveTotal before) => ((int)Math.Clamp(X - before.X, int.MinValue, int.MaxValue), (int)Math.Clamp(Y - before.Y, int.MinValue, int.MaxValue));
 }
 
 /// <summary>One message after the handshake – a compact binary form (kind, then the fields big-endian), so a move is 5 bytes.</summary>
 public readonly record struct GlideMessage(MessageKind Kind, ScreenEdge Edge = ScreenEdge.Left, double Fraction = 0, int X = 0, int Y = 0,
     PointerButton Button = PointerButton.Left, ushort Key = 0, bool Down = false, string? Text = null, DateTimeOffset ChangedOn = default,
-    IReadOnlyList<ArrangementPlace>? Places = null, Guid Offer = default, long Size = 0)
+    IReadOnlyList<ArrangementPlace>? Places = null, Guid Offer = default, long Size = 0, MoveTotal Total = default, long Stamp = 0)
 {
     /// <summary>The bytes of one place of an arrangement: the id of the computer, column, row.</summary>
     private const int PlaceLength = 16 + 4 + 4;
@@ -217,10 +244,28 @@ public readonly record struct GlideMessage(MessageKind Kind, ScreenEdge Edge = S
 
     public static GlideMessage Wanted(Guid offer) => new(MessageKind.FilesWanted, Offer: offer);
 
+    public static GlideMessage TotalOf(MoveTotal total) => new(MessageKind.MoveTotal, Total: total);
+
+    /// <summary>A ping (or its pong) with the moment it was sent (<see cref="System.Diagnostics.Stopwatch"/> ticks of the pinging computer): the round trip.</summary>
+    public static GlideMessage Stamped(MessageKind kind, long stamp) => new(kind, Stamp: stamp);
+
     public byte[] Encode()
     {
         switch (Kind)
         {
+            case MessageKind.MoveTotal:
+                var total = new byte[1 + 8 + 8 + 8];
+                total[0] = (byte)Kind;
+                BinaryPrimitives.WriteInt64BigEndian(total.AsSpan(1), Total.Number);
+                BinaryPrimitives.WriteInt64BigEndian(total.AsSpan(9), Total.X);
+                BinaryPrimitives.WriteInt64BigEndian(total.AsSpan(17), Total.Y);
+                return total;
+            case MessageKind.Ping or MessageKind.Pong when Stamp != 0:
+                // an older version reads only the kind (and answers a pong without the stamp)
+                var stamped = new byte[1 + 8];
+                stamped[0] = (byte)Kind;
+                BinaryPrimitives.WriteInt64BigEndian(stamped.AsSpan(1), Stamp);
+                return stamped;
             case MessageKind.Files or MessageKind.ClipboardFiles or MessageKind.ClipboardImage:
                 byte[] title = Encoding.UTF8.GetBytes(Text ?? "");
                 var offer = new byte[1 + OfferLength + title.Length];
@@ -289,6 +334,11 @@ public readonly record struct GlideMessage(MessageKind Kind, ScreenEdge Edge = S
         var body = bytes[1..];
         switch (kind)
         {
+            case MessageKind.MoveTotal:
+                return body.Length < 24 ? null : new GlideMessage(kind, Total: new MoveTotal(BinaryPrimitives.ReadInt64BigEndian(body),
+                    BinaryPrimitives.ReadInt64BigEndian(body[8..]), BinaryPrimitives.ReadInt64BigEndian(body[16..])));
+            case MessageKind.Ping or MessageKind.Pong:
+                return new GlideMessage(kind, Stamp: body.Length >= 8 ? BinaryPrimitives.ReadInt64BigEndian(body) : 0);
             case MessageKind.Files or MessageKind.ClipboardFiles or MessageKind.ClipboardImage:
                 if (body.Length < OfferLength)
                 {

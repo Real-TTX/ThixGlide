@@ -63,7 +63,7 @@
               <mat:MatSettingRow Title="Ecken frei lassen" Description="So viele Pixel an den Enden eines Randes wechseln nicht – die heißen Ecken des Systems bleiben nutzbar.">
                 <NumericUpDown x:Name="CornerBox" Minimum="0" Maximum="200" Increment="4" FormatString="0" MinWidth="150" AutomationProperties.Name="Ecken in Pixel" />
               </mat:MatSettingRow>
-              <mat:MatSettingRow Title="Port" BorderThickness="0" Description="TCP für die Verbindungen, der nächste (UDP) für die Suche im Netzwerk. Die Firewall muss beide durchlassen.">
+              <mat:MatSettingRow Title="Port" BorderThickness="0" Description="TCP für die Verbindungen und UDP für die Bewegungen der Maus, der nächste (UDP) für die Suche im Netzwerk. Die Firewall muss alle drei durchlassen.">
                 <NumericUpDown x:Name="PortBox" Minimum="1024" Maximum="65534" Increment="1" FormatString="0" MinWidth="150" AutomationProperties.Name="Port" />
               </mat:MatSettingRow>
               <TextBlock Theme="{StaticResource MatText.Muted}" Margin="0,16,0,0" TextWrapping="Wrap"

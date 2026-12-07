@@ -675,7 +675,10 @@ public sealed class CoreTests : IDisposable
             }
             else
             {
-                await WaitForAsync(() => GlideEngine.Status.Mode == GlideMode.Receiving);
+                // the engine says Receiving a moment before it lets go of the capture (another thread): both, then it stays so
+                await WaitForAsync(() => GlideEngine.Status.Mode == GlideMode.Receiving && !_data.Input.IsCapturing);
+                await Task.Delay(200);
+                Assert.Equal(GlideMode.Receiving, GlideEngine.Status.Mode);
                 Assert.False(_data.Input.IsCapturing);
             }
 

@@ -20,7 +20,7 @@ title bar, menu, tray, setup window), SQLite (Microsoft.Data.Sqlite). The app fo
 
 ## How it works
 
-- **Protocol** (`Network/GlideProtocol`, `GlideConnection`): TCP 24860 (UDP 24861 announces computers, `DiscoveryService`). Both send a `Hello`
+- **Protocol** (`Network/GlideProtocol`, `GlideConnection`): TCP 24860 (UDP 24860 the moves, UDP 24861 announces computers, `DiscoveryService`). Both send a `Hello`
   in the clear (id, name, system, the public key of the installation, a fresh ECDH P-256 key, nonce), derive two AES-256-GCM keys (HKDF salted
   with the transcript = SHA-256 of both hellos), then every frame is encrypted with a counter nonce (`FrameStream`). Both send a `Proof`: an
   ECDSA signature of the transcript (no man in the middle can swap the ECDH keys) and – with a typed pairing code – an HMAC of the transcript with
@@ -29,7 +29,18 @@ title bar, menu, tray, setup window), SQLite (Microsoft.Data.Sqlite). The app fo
   Button, Wheel (120 = a notch), Key (HID usage), Clipboard (UTF-8), Release, Ping / Pong (3 s; 10 s silence ends a link), Bye, Arrangement
   (when it was changed by hand + id/column/row of every computer). `GlideLink` queues outgoing messages (the input hooks never wait for the
   network). An unknown kind is skipped (an older version ignores Arrangement). Offers of files: Files (dragged), ClipboardFiles,
-  ClipboardImage (id, count, bytes, first name), FilesWanted (id).
+  ClipboardImage (id, count, bytes, first name), FilesWanted (id). Ping / Pong carry a stamp: the round trip (`GlideLink.RoundTrip`, in the log).
+- **Moves as datagrams** (`Network/MoveDatagrams`: `MoveDatagram`, `DatagramSocket`; `GlideLink.SendMove`): with a computer whose Hello says
+  `MoveDatagrams` (older versions get Move messages as before) a link sends the **total** of all its moves (`MoveTotal`: number, x, y – the
+  number counts up) at most every 2 ms as a UDP datagram on the port of the same number (AES-256-GCM, a key derived from the key of the frames
+  of that direction, the number is the nonce, id + number authenticated in the clear). Measured on the Wi-Fi of a notebook: round trips of
+  2–130 ms, 0.7 % lost – on TCP every move waited behind a lost packet (the pointer stuck and jumped); a lost datagram is made up by the next
+  one, a late one is ignored. Datagrams are tried (probes) until the other side says DatagramsArrive; until then, and when UDP is blocked,
+  totals go on the link. The total also goes on the link before Enter (where the moves start from), before a button and the wheel (they land
+  where the pointer is) and 25 ms after the mouse rests (a lost last datagram). While the mouse is over there a datagram goes at least every
+  50 ms: Wi-Fi dozes off between packets and the first move came up to 100 ms late. The receiver applies a total newer than the last one while
+  `ReceivesMoves` (it moves from the one before); a datagram ahead of its Enter waits (`ReplayPendingMoves` after Enter); a total on the link
+  while not receiving is where the next moves start from. Bursts on the link go out in one write; moves waiting one after the other are summed.
 - **Files** (`Business/TransferService`, `Models/Transfer`): the computer the files are on **offers** them to one computer (an id, count,
   bytes – only that travels on the link); they stay where they are until fetched, for that computer (`Allow` adds the next one of a row) and
   10 minutes. The computer that wants them **fetches** over a connection of its own (the same handshake, `Hello.Purpose` = `fetch`; never
@@ -109,8 +120,10 @@ title bar, menu, tray, setup window), SQLite (Microsoft.Data.Sqlite). The app fo
   edges, arrangement, computers and their rules, messages, handshakes over real TCP on loopback – encrypted, refused, code (five tries), request
   (comparison code, allowed, refused, requests off, sharing off) –, pairings, **the engine against a second computer over TCP** (the test is the
   "Mac" with its own key: glide over the edge, swap Ctrl/Cmd, Leave home, receive, clipboard both ways, Leave past an edge, the edge left
-  through disarmed, give back, crossing Enters, Ctrl+Alt+Esc, a switched-off computer dropped), settings, policies, discovery), `TransferTests` (offer
-  messages, safe names, the engine against the "Mac" with its own listener: files carried in and let go → the folder under the pointer with
+  through disarmed, give back, crossing Enters, Ctrl+Alt+Esc, a switched-off computer dropped), settings, policies, discovery), `MoveTests`
+  (datagrams sealed and opened, a burst made one, the engine against a "Mac" with its own UDP socket: datagrams ahead of their Enter, lost,
+  late, the total before a click, this mouse over there as datagrams, the total at rest, kept awake, an older version gets Move messages),
+  `TransferTests` (offer messages, safe names, the engine against the "Mac" with its own listener: files carried in and let go → the folder under the pointer with
   " (2)" and "../" dropped, an image of its clipboard; files dragged to the edge → offered, held, fetched by it; a stranger refused; copied
   files once per copy), `SyncTests` (two computers against `FakeCloud`: the arrangement, a pairing
   trusted everywhere, removed everywhere with its local trust, records as JSON, never a private key), `UiTests` (overview and dragging, a
@@ -147,7 +160,7 @@ src/ThixGlide.Core       (no UI) models, business layer (static classes), networ
                          SyncService, SettingsService, SecretService, AccessPolicy (LockConfiguration, DisableCloud, DisableUpdates, DisableNetwork),
                          SampleData, DataEvents, AutostartService, InstallService, InstallerOptions, UpdateService, MacAppBundle
   Network/               GlideProtocol (Hello, Proof, Verdict, GlideMessage, transcript, keys, codes), GlideConnection (FrameStream, GlideHandshake, GlideLink,
-                         PeerInfo, IncomingCaller, CallerDecision), DiscoveryService (UDP announcements)
+                         PeerInfo, IncomingCaller, CallerDecision), MoveDatagrams (MoveDatagram, DatagramSocket), DiscoveryService (UDP announcements)
   Input/                 IInputPlatform + IInputSink + NullInput + InputPlatforms, WindowsInput, MacInput, KeyMap, ScreenLayout (+ ScreenRect, EdgeCrossing)
   Infrastructure/        GlideStore (SQLite glide.db: Computer, Pairing), SettingsStore, TokenStore (DPAPI / Keychain), CloudClient, HttpClients, ProcessRunner,
                          AppPaths, AppInfo, AppClock, Log, ProblemReports
