@@ -93,10 +93,11 @@ public sealed class SecureInputTests : IDisposable
         var otherFormat = """{"kind":0,"format":2}""";
         Assert.Throws<BusinessException>(() => ElevationService.ReadJob(otherFormat, ElevationService.HashOf(otherFormat)));
 
-        Assert.True(ElevationService.IsJobFilePath(@"C:\Users\anna\AppData\Local\ThixGlide\temp\elevated-1.json"));
-        Assert.False(ElevationService.IsJobFilePath(@"temp\elevated-1.json"));
-        Assert.False(ElevationService.IsJobFilePath(@"C:\Users\anna\..\elevated-1.json"));
-        Assert.False(ElevationService.IsJobFilePath(@"C:\Users\anna\elevated-1.txt"));
+        var temp = Path.Combine(_data.Folder, "temp");
+        Assert.True(ElevationService.IsJobFilePath(Path.Combine(temp, "elevated-1.json")));
+        Assert.False(ElevationService.IsJobFilePath(Path.Combine("temp", "elevated-1.json")));
+        Assert.False(ElevationService.IsJobFilePath(Path.Combine(temp, "..", "elevated-1.json")));
+        Assert.False(ElevationService.IsJobFilePath(Path.Combine(temp, "elevated-1.txt")));
     }
 
     [Fact]
@@ -131,7 +132,10 @@ public sealed class SecureInputTests : IDisposable
         Assert.Equal("config", SecureInputService.ConfigArguments(executable)[0]);
         Assert.Contains(SecureInputService.SettingArguments(), setting => setting[0] == "failure");
         Assert.All(SecureInputService.ServiceEnvironment(), variable => Assert.StartsWith("DOTNET_BUNDLE_EXTRACT_BASE_DIR=", variable));
-        Assert.All(SecureInputService.GuardedFolders, folder => Assert.True(Path.IsPathFullyQualified(folder)));
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.All(SecureInputService.GuardedFolders, folder => Assert.True(Path.IsPathFullyQualified(folder)));
+        }
     }
 
     [Fact]
