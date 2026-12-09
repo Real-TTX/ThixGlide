@@ -1,5 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
+using ThixGlide.Core.Business;
+using ThixGlide.Core.Input;
 
 namespace ThixGlide;
 
@@ -12,6 +14,25 @@ internal static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        // The Windows sign-in service ("--secure-input-service", LocalSystem), its helper on the secure desktop ("--secure-input-helper", SYSTEM in
+        // a session) and the elevated jobs ("--elevated <job.json> <sha256>") come first: no window, no settings, no single instance – and the
+        // service and its helper keep their log in the admin-only service folder before anything reads the data folder.
+        if (OperatingSystem.IsWindows() && args.Length > 0 && args[0] is SecureInputService.ServiceArgument or SecureInputService.HelperArgument)
+        {
+            var isHelper = args[0] == SecureInputService.HelperArgument;
+            var programFolder = Path.GetDirectoryName(Environment.ProcessPath) ?? SecureInputService.ServiceFolder;
+            Environment.SetEnvironmentVariable(ThixGlide.Core.Infrastructure.AppPaths.DataDirectoryVariable,
+                Path.Combine(programFolder, isHelper ? "data-helper" : "data"));
+            ThixGlide.Core.Infrastructure.ProblemReports.Install(showMessageBox: false);
+            return isHelper ? SecureInputHelper.Run() : SecureInputWindowsService.Run();
+        }
+
+        if (args.Length > 0 && args[0] == ElevationService.HostArgument)
+        {
+            ThixGlide.Core.Infrastructure.ProblemReports.Install(showMessageBox: false);
+            return args.Length >= 3 && OperatingSystem.IsWindows() ? ElevationService.RunHost(args[1], args[2]) : 2;
+        }
+
         // First of all: no error ends ThixGlide without a report (and on Windows a message box).
         var isSnapshot = args.Contains(Snapshot.Argument);
         ThixGlide.Core.Infrastructure.ProblemReports.Install(showMessageBox: !args.Contains(SelfTest.Argument) && !isSnapshot);

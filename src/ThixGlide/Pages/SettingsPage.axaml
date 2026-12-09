@@ -45,6 +45,17 @@
                   <controls:IconLabel Icon="shield" Text="Erlauben …" />
                 </Button>
               </mat:MatSettingRow>
+              <mat:MatSettingRow x:Name="SecureInputRow" Title="Sperr- und Anmeldebildschirm" IsVisible="False"
+                                 Description="Windows lässt Programme nicht in die Kennwort-Eingabe tippen. Ein kleiner Dienst (einmal mit Administratorrechten eingerichtet) tippt dort, solange dieser Computer gesperrt ist.">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Button x:Name="SecureInputInstallButton" Click="OnSecureInputInstallClick">
+                    <controls:IconLabel x:Name="SecureInputInstallLabel" Icon="shield" Text="Einrichten …" />
+                  </Button>
+                  <Button x:Name="SecureInputRemoveButton" Click="OnSecureInputRemoveClick" IsVisible="False">
+                    <controls:IconLabel Icon="trash" Text="Entfernen …" />
+                  </Button>
+                </StackPanel>
+              </mat:MatSettingRow>
               <mat:MatSettingRow Title="Maus und Tastatur teilen" Description="Aus: ThixGlide verbindet sich mit niemandem und nimmt keine Verbindungen an.">
                 <ToggleSwitch x:Name="SharingSwitch" OnContent="" OffContent="" AutomationProperties.Name="Maus und Tastatur teilen" />
               </mat:MatSettingRow>

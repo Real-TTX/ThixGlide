@@ -26,6 +26,8 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.15" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.15" />
+    <!-- The sign-in service (Windows, LocalSystem) runs as a ServiceBase. -->
+    <PackageReference Include="System.ServiceProcess.ServiceController" Version="10.0.15" />
   </ItemGroup>
 
 </Project>

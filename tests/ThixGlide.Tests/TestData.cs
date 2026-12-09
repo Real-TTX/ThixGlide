@@ -41,6 +41,7 @@ internal sealed class TestData : IDisposable
         TransferService.Seed([]);
         GlideEngine.Drag = null;
         InputPlatforms.UseForTests(() => Input);
+        SecureInputService.StatusForTests = () => SecureInputService.Describe(0, null); // never the real service control manager
         AppInfo.Pin("1.0.0", "release", 1, "ANNA-PC");
     }
 
@@ -62,6 +63,8 @@ internal sealed class TestData : IDisposable
         AccessPolicy.UsePolicyReaderForTests(null);
         ComputerService.UseLocalAddressesForTests(null);
         InputPlatforms.UseForTests(null);
+        SecureInputService.StatusForTests = null;
+        ElevationService.ForTests = null;
         DropFolder.ForTests = null;
         TransferService.DefaultFolderForTests = null;
         TransferService.Seed([]);

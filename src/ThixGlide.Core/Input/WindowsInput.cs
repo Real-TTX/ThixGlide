@@ -10,8 +10,9 @@ namespace ThixGlide.Core.Input;
 /// computer sends. While capturing, the hooks swallow every event and the pointer waits in the middle of the first screen (a move is where the
 /// event goes minus where the pointer stands), optionally invisible (the system cursors replaced by an empty one, restored from the user's scheme
 /// afterwards). Events ThixGlide typed itself carry a mark and pass. Limits of Windows: no input into windows of administrators (UIPI) unless
-/// ThixGlide runs elevated, none on the secure desktop (sign-in, UAC prompt, Ctrl+Alt+Del), nothing visible in a remote desktop session (its
-/// pointer is drawn by the remote desktop client at that client's mouse – <see cref="RemoteSessionProblem"/>).
+/// ThixGlide runs elevated, none on the secure desktop (the lock screen once it asks for the password, sign-in, UAC prompt, Ctrl+Alt+Del) – there
+/// the sign-in service types while this session is locked (<see cref="SecureInputClient"/>, <see cref="Business.SecureInputService"/>) –, nothing
+/// visible in a remote desktop session (its pointer is drawn by the remote desktop client at that client's mouse – <see cref="RemoteSessionProblem"/>).
 /// </summary>
 [SupportedOSPlatform("windows")]
 public sealed class WindowsInput : IInputPlatform
@@ -50,6 +51,8 @@ public sealed class WindowsInput : IInputPlatform
     private bool _positionProblemLogged;
     private bool _parkingMissLogged;
     private long _slowHookLoggedAt = -60_000;
+    private long _sendRefusedLoggedAt = -60_000;
+    private readonly SecureInputClient _secureInput = new();
 
     public string? Problem { get; private set; }
 
@@ -296,7 +299,11 @@ public sealed class WindowsInput : IInputPlatform
     {
     }
 
-    public void Dispose() => Stop();
+    public void Dispose()
+    {
+        Stop();
+        _secureInput.Dispose();
+    }
 
     // ---- Hooks -------------------------------------------------------------------------------------------------------
 
@@ -529,13 +536,44 @@ public sealed class WindowsInput : IInputPlatform
         Union = new InputUnion { Mouse = new MouseInputData { X = dx, Y = dy, MouseData = data, Flags = flags, ExtraInfo = OwnMark } },
     };
 
-    private static void Send(Input input)
+    /// <summary>
+    /// Types one event: here – or, while the secure desktop is in front (the lock screen asking for the password, sign-in, UAC), through the
+    /// sign-in service, which types it there while this session is locked (<see cref="Business.SecureInputService"/>). A refusal is logged at
+    /// most every 10 s (a mouse over a locked computer refused 500 times a second).
+    /// </summary>
+    private void Send(Input input)
     {
-        var inputs = new[] { input };
-        if (SendInput(1, inputs, Marshal.SizeOf<Input>()) == 0)
+        if (_secureInput.IsSecureDesktopInFront && _secureInput.TrySend(ToSecure(input)))
         {
-            Log.Warning($"SendInput refused ({Marshal.GetLastWin32Error()}): a window of an administrator or the secure desktop is in front");
+            return;
         }
+
+        var inputs = new[] { input };
+        if (SendInput(1, inputs, Marshal.SizeOf<Input>()) != 0)
+        {
+            return;
+        }
+
+        var error = Marshal.GetLastWin32Error();
+        var now = Environment.TickCount64;
+        if (now - _sendRefusedLoggedAt >= 10_000)
+        {
+            _sendRefusedLoggedAt = now;
+            Log.Warning($"SendInput refused ({error}): a window of an administrator or the secure desktop is in front");
+        }
+    }
+
+    private static SecureInputEvent ToSecure(Input input) => input.Type == 1
+        ? new SecureInputEvent(SecureInputKind.Key, input.Union.Keyboard.Scan, 0, 0, input.Union.Keyboard.Flags)
+        : new SecureInputEvent(SecureInputKind.Mouse, input.Union.Mouse.X, input.Union.Mouse.Y, input.Union.Mouse.MouseData, input.Union.Mouse.Flags);
+
+    /// <summary>The sign-in helper (SYSTEM, on the Winlogon desktop): types an event the service passed on. False when Windows refused it.</summary>
+    internal static bool SendSecure(SecureInputEvent secure)
+    {
+        var input = secure.Kind == SecureInputKind.Key
+            ? new Input { Type = 1, Union = new InputUnion { Keyboard = new KeyboardInput { Scan = (ushort)secure.X, Flags = secure.Flags, ExtraInfo = OwnMark } } }
+            : MouseInput(secure.X, secure.Y, secure.Data, secure.Flags);
+        return SendInput(1, [input], Marshal.SizeOf<Input>()) != 0;
     }
 
     // ---- Native ------------------------------------------------------------------------------------------------------

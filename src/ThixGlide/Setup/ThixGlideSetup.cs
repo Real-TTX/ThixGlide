@@ -34,6 +34,19 @@ internal static class ThixGlideSetup
             {
                 if (isUninstall)
                 {
+                    // the sign-in service (Windows, LocalSystem) goes first – one UAC prompt; declined, it stays and says so
+                    if (await Task.Run(SecureInputService.GetStatus) is { IsInstalled: true })
+                    {
+                        try
+                        {
+                            Report((await SecureInputService.RemoveAsync(source)).Message);
+                        }
+                        catch (BusinessException exception)
+                        {
+                            Report(exception.Message);
+                        }
+                    }
+
                     removeProgramFolder = await Task.Run(() => InstallService.Uninstall(run.DeleteData, Report));
                     window!.Steps[^1].Text = UninstalledText(run.DeleteData);
                 }

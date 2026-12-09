@@ -159,6 +159,22 @@ internal static class SelfTest
             return Task.FromResult($"{screens.Screens.Count} screen(s) {screens.Bounds.Width}×{screens.Bounds.Height}, pointer {pointer.X},{pointer.Y}, hooks {(started ? "ok" : input.Problem)}");
         });
 
+        if (OperatingSystem.IsWindows())
+        {
+            await Check("sign-in service (pipe frames, SCM, input desktop, session lock)", () =>
+            {
+                var frame = new byte[SecureInputProtocol.FrameLength];
+                var key = new SecureInputEvent(SecureInputKind.Key, 0x1E, 0, 0, 0x0008);
+                SecureInputProtocol.Write(key, frame);
+                Ensure(SecureInputProtocol.TryRead(frame, out var read) && read == key, "pipe frame");
+                var (state, _) = Core.Platform.Windows.SecureDesktopNative.QueryService(SecureInputService.ServiceName);
+                Ensure(state >= 0, "service control manager not asked");
+                var desktop = Core.Platform.Windows.SecureDesktopNative.InputDesktopName() ?? "(not this program's)";
+                var locked = Core.Platform.Windows.SecureDesktopNative.IsSessionLocked(System.Diagnostics.Process.GetCurrentProcess().SessionId);
+                return Task.FromResult($"service {SecureInputService.Describe(state, null).State}, input desktop {desktop}, session locked {locked?.ToString() ?? "unknown"}");
+            });
+        }
+
         await Check("install options (installer.json, arguments)", () =>
         {
             Ensure(InstallerOptions.Config is { Autostart: not null, DesktopShortcut: not null, AutomaticUpdates: not null }, "installer.json not read");

@@ -184,6 +184,9 @@ public partial class App : Application
         GlideEngine.Drag = new Drag.AvaloniaDragBridge();
         TransferService.Finished += (_, transfer) => Ui.Post(() => NotifyTransfer(transfer));
         PairingService.RequestReceived += (_, request) => Ui.Post(() => ShowRequest(request));
+        SecureInputService.Needed += (_, _) => Ui.Post(() => _trayIcon?.ShowNotification("Anmeldebildschirm nicht erreichbar",
+            "Windows lässt ThixGlide nicht in die Kennwort-Eingabe dieses gesperrten Computers tippen. Unter Einstellungen › Teilen lässt sich dafür " +
+            "der Anmeldedienst einrichten.", isWarning: true, navigate: window => window.ShowSettings(Pages.SettingsPage.SharingTab)));
         GlideEngine.Connected += (_, link) =>
         {
             if (SettingsService.Get().NotifyOnConnection)
@@ -384,6 +387,18 @@ public partial class App : Application
         {
             if (request.Quiet)
             {
+                if (SecureInputService.GetStatus().IsInstalled)
+                {
+                    try
+                    {
+                        Log.Info(SecureInputService.RemoveAsync(ExecutablePath).GetAwaiter().GetResult().Message);
+                    }
+                    catch (BusinessException exception)
+                    {
+                        Log.Warning(exception.Message);
+                    }
+                }
+
                 if (InstallService.Uninstall(deleteUserData: false, Log.Info))
                 {
                     InstallService.ScheduleProgramFolderRemoval();

@@ -135,6 +135,7 @@ public partial class SettingsPage : UserControl
             LogFolderRow.Description = AppPaths.LogDirectory;
             LoadCloud();
             LoadInput();
+            LoadSecureInput();
         }
         finally
         {
@@ -158,6 +159,59 @@ public partial class SettingsPage : UserControl
         else
         {
             InputMessage.Hide();
+        }
+    }
+
+    /// <summary>The sign-in service (Windows): its state is asked off the UI thread (up to half a second while it runs).</summary>
+    private async void LoadSecureInput()
+    {
+        SecureInputRow.IsVisible = SecureInputService.IsSupported;
+        if (!SecureInputService.IsSupported)
+        {
+            return;
+        }
+
+        var status = await Task.Run(SecureInputService.GetStatus);
+        ShowSecureInput(status);
+    }
+
+    private void ShowSecureInput(SecureInputStatus status)
+    {
+        SecureInputRow.Description = "Windows lässt Programme nicht in die Kennwort-Eingabe tippen. Ein kleiner Dienst (einmal mit Administratorrechten " +
+                                     $"eingerichtet) tippt dort, solange dieser Computer gesperrt ist. {status.Message}";
+        SecureInputInstallButton.IsVisible = status.CanInstall || status.CanUpdate;
+        SecureInputInstallLabel.Text = status.CanInstall ? "Einrichten …" : "Aktualisieren …";
+        SecureInputRemoveButton.IsVisible = status.IsInstalled;
+        SecureInputInstallButton.IsEnabled = !AccessPolicy.IsConfigurationLocked;
+    }
+
+    private async void OnSecureInputInstallClick(object? sender, RoutedEventArgs e) =>
+        await RunSecureInputJob(path => SecureInputService.InstallAsync(path));
+
+    private async void OnSecureInputRemoveClick(object? sender, RoutedEventArgs e) =>
+        await RunSecureInputJob(path => SecureInputService.RemoveAsync(path));
+
+    private async Task RunSecureInputJob(Func<string, Task<ElevatedResult>> job)
+    {
+        if (Environment.ProcessPath is not { } path)
+        {
+            return;
+        }
+
+        SecureInputInstallButton.IsEnabled = SecureInputRemoveButton.IsEnabled = false;
+        try
+        {
+            var result = await job(path);
+            InputMessage.Show(result.Message, result.Success ? InfoSeverity.Success : InfoSeverity.Error);
+        }
+        catch (BusinessException exception)
+        {
+            InputMessage.Show(exception.Message, InfoSeverity.Warning);
+        }
+        finally
+        {
+            SecureInputRemoveButton.IsEnabled = true;
+            ShowSecureInput(await Task.Run(SecureInputService.GetStatus));
         }
     }
 

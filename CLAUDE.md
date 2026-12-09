@@ -115,6 +115,20 @@ title bar, menu, tray, setup window), SQLite (Microsoft.Data.Sqlite). The app fo
   (a CGEventTap of the session on a CFRunLoop thread, CGAssociateMouseAndMouseCursorPosition while capturing, CGEventPost with drag events, click
   counts, modifier flags, scroll lines; needs "Bedienungshilfen", `RequestPermission` asks; never run here), `NullInput` (tests: records what it
   would type). `KeyMap`: one table of HID usages ↔ Windows scan codes (E0) ↔ macOS key codes; the place on the keyboard travels.
+- **The sign-in service** (Windows, optional; `Business/SecureInputService`, `Input/SecureInputClient`, `SecureInputHost`, `SecureInputProtocol`,
+  `Platform/Windows/SecureDesktopNative`): Windows refuses SendInput of a user's program on the **secure desktop** – the lock screen once it
+  asks for the password (moving worked on the curtain, the first click ended everything), sign-in, UAC, Ctrl+Alt+Del. `WindowsInput.Send`
+  checks (every 100 ms) whether this program may open the input desktop; when not, the event goes over the pipe `ThixGlide.SecureInput` to the
+  service "ThixGlide Anmeldedienst" (`ThixGlide.exe --secure-input-service`, LocalSystem, `%ProgramFiles%\ThixGlide\Anmeldedienst`, its log in
+  `data\` there). The client trusts the pipe only when its server process is the one the SCM names for the service (nobody can read a
+  password in its place). The service (pipe: network denied, SYSTEM, INTERACTIVE read/write; FirstPipeInstance) learns the client's session
+  from Windows and passes events **only while that session is locked** (WTSSessionInfoEx) to a helper it starts in that session as SYSTEM on
+  `winsta0\winlogon` (`--secure-input-helper`, stdin = an anonymous pipe; it types only when the input desktop is Winlogon). Frames: 17 bytes
+  (kind, x, y, data, flags), greeting "TGSI" + version; the service drops unknown kinds and flags (no KEYEVENTF_UNICODE). Installed / removed
+  from Einstellungen › Teilen with one UAC prompt (`ElevationService`: `--elevated <job.json> <sha256>`, ThixSense's pattern: the hash of the
+  job, only its kind used, admin-only folders checked, its own program copied); the uninstall removes it too. Missing while needed → one
+  notification per run (`SecureInputService.Needed`). Not possible: Ctrl+Alt+Del (the sender's own Windows takes it), the sign-in screen
+  after a restart (no ThixGlide runs before someone signs in).
 - **The arrangement** (`Arrangement`, pure): `NeighborOf`, `EdgeBetween`, `FreePlace` (right, left, below, above, ring by ring).
   `ComputerService.EnsureOwnRecord` keeps this computer's record (name, system, IPv4 addresses + machine name, port, key); `RecordPeer` adopts a
   computer met in a handshake (a computer added by its address takes the id of its installation; a new key ends the old pairing); `Move` swaps
@@ -141,7 +155,7 @@ title bar, menu, tray, setup window), SQLite (Microsoft.Data.Sqlite). The app fo
   files once per copy), `SyncTests` (two computers against `FakeCloud`: the arrangement, a pairing
   trusted everywhere, removed everywhere with its local trust, records as JSON, never a private key), `UiTests` (overview and dragging, a
   computer added / edited with errors at fields, pairings, the dialogs, the settings of sharing, every page light/dark with the keys, snapshot,
-  word mark, version, tray, colours, the copies) and `PlatformTests` (setup, autostart, updates). `THIXGLIDE_SCREENSHOTS=<folder>` keeps screenshots.
+  word mark, version, tray, colours, the copies) `PlatformTests` (setup, autostart, updates) and `SecureInputTests` (the sign-in service: frames, what it drops, every key fits, greeting, the elevated job checks, UAC asked, sc.exe lines, the words per state, the pipe rights – the real service, helper and a locked session only on real computers). `THIXGLIDE_SCREENSHOTS=<folder>` keeps screenshots.
 - **Snapshots:** `dotnet run --project src/ThixGlide -- --snapshot docs/images` draws every window headless (light, dark, 1x) with `SampleData`
   (ANNA-PC in the middle, MacBook Air right – paired by request, connected, the mouse there –, Surface left – paired by code –, Wohnzimmer-PC
   above – switched off, not paired –, Büro-Laptop in the network and as a request) and the engine status pinned (`GlideEngine.StatusForSnapshots`):
@@ -168,16 +182,19 @@ src/ThixGlide.Core       (no UI) models, business layer (static classes), networ
   Models/                GlideEntity (+ Computer, ComputerInput, Pairing, PairingMethod, ComputerPlatform, ScreenEdge, SyncState), Transfer (TransferInfo, IncomingOffer), AppSettings (+ CloudSettings:
                          ComputerId, ComputerName, sharing, port, discovery, delay, corners, hide pointer, requests, TrustedComputers, secrets), BusinessException
   Business/              GlideEngine (connections, state, input), ComputerService (+ Arrangement), PairingService (decide, code, requests, trust, unpair),
+                         SecureInputService (the sign-in service: status, install/remove, RunElevated), ElevationService (UAC job),
                          TransferService (offers, fetch/deliver, the stream, safe names, the queue),
                          DeviceIdentity (ECDSA P-256 of the installation, fingerprint, sign / verify; the private key in SecretService), GlideSyncItems,
                          SyncService, SettingsService, SecretService, AccessPolicy (LockConfiguration, DisableCloud, DisableUpdates, DisableNetwork),
                          SampleData, DataEvents, AutostartService, InstallService, InstallerOptions, UpdateService, MacAppBundle
   Network/               GlideProtocol (Hello, Proof, Verdict, GlideMessage, transcript, keys, codes), GlideConnection (FrameStream, GlideHandshake, GlideLink,
                          PeerInfo, IncomingCaller, CallerDecision), MoveDatagrams (MoveDatagram, DatagramSocket), DiscoveryService (UDP announcements)
-  Input/                 IInputPlatform + IInputSink + NullInput + InputPlatforms, WindowsInput, MacInput, KeyMap, ScreenLayout (+ ScreenRect, EdgeCrossing)
+  Input/                 IInputPlatform + IInputSink + NullInput + InputPlatforms, WindowsInput, MacInput, KeyMap, ScreenLayout (+ ScreenRect, EdgeCrossing),
+                         SecureInputProtocol, SecureInputClient, SecureInputHost (+ SecureInputHelper, SecureInputWindowsService)
   Infrastructure/        GlideStore (SQLite glide.db: Computer, Pairing), SettingsStore, TokenStore (DPAPI / Keychain), CloudClient, HttpClients, ProcessRunner,
                          AppPaths, AppInfo, AppClock, Log, ProblemReports
-  Platform/              FileSystemActions (+ Reveal), DropFolder (the folder under a point), ClipboardChange, WindowActivation, Windows/ShellLink, Mac/ObjC
+  Platform/              FileSystemActions (+ Reveal), DropFolder (the folder under a point), ClipboardChange, WindowActivation, Windows/ShellLink,
+                         Windows/SecureDesktopNative, Mac/ObjC
 src/ThixGlide            (Avalonia app)
   App / Program          start-up, setup mode, single instance, tray, sync, the engine (restart when sharing / port / discovery / pointer / name change),
                          requests as dialogs, notifications when a computer comes or goes or files arrived, AvaloniaClipboard (IClipboardBridge: text, files, image)

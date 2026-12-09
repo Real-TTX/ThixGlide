@@ -388,9 +388,11 @@ internal static class Snapshot
         ComputerService.UseLocalAddressesForTests(() => ["192.168.178.20", MachineName]);
         SettingsService.Update(settings => settings with { ComputerName = "" });
         GlideEngine.StatusForSnapshots = SampleData.Status();
+        SecureInputService.StatusForTests = () => SecureInputService.Describe(0, null);
         return new Restore(() =>
         {
             GlideEngine.StatusForSnapshots = null;
+            SecureInputService.StatusForTests = null;
             ComputerService.UseLocalAddressesForTests(null);
             ProcessRunner.ForTests = null;
             AccessPolicy.UsePolicyReaderForTests(null);
