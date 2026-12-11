@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using MatDesktop;
 using ThixGlide.Core.Business;
 using ThixGlide.Core.Input;
 
@@ -59,6 +60,9 @@ internal static class Program
             .UsePlatformDetect()
             // A window app with a menu bar icon: in the Dock while it runs (a click on it shows the window again).
             .With(new MacOSPlatformOptions { ShowInDock = true })
+            // macOS: the menu of the program has its own items in German (ausblenden, beenden …). After the line above: it sets
+            // MacOSPlatformOptions of its own (ShowInDock stays true, its default), and the last options given win.
+            .UseMatAppMenu()
             .With(new Win32PlatformOptions { OverlayPopups = true })
             .LogToTrace();
 }

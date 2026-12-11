@@ -46,6 +46,10 @@ public partial class App : Application
         MatText.Language = "de";
         // the icon of every window (MatWindow.DefaultIcon): the main window, the dialogs, the setup
         MatTheme.Install(this, new MatThemeOptions(Accent) { Icon = Ui.AppIcon });
+        // the menu of the program on macOS (instead of "About Avalonia"): Über ThixGlide = the About page, Einstellungen … = the settings page
+        MatAppMenu.Install(this, "ThixGlide",
+            about: () => ShowMainWindow(window => window.ShowAbout()),
+            settings: () => ShowMainWindow(window => window.ShowSettings()));
     }
 
     public override void OnFrameworkInitializationCompleted()

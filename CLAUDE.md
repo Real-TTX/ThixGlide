@@ -167,7 +167,9 @@ title bar, menu, tray, setup window), SQLite (Microsoft.Data.Sqlite). The app fo
 - **The MatCloud contract** (`src/ThixGlide.Core/MatCloud/`) is a COPY: never edit it here. Change it in MatCloud and copy it again with
   `node ../MatCloud/tools/contract-copy.js src/ThixGlide.Core`; `UiTests.The_copy_of_the_MatCloud_contract_is_unchanged` holds it. ThixGlide was
   registered with contract 1.20.0 (app id `glide`).
-- **MatDesktop** (`src/ThixGlide/MatDesktop/`) is a COPY from MatDesign (0.3.2): never edit it here; `UiTests.The_copy_of_MatDesktop_is_unchanged`.
+- **MatDesktop** (`src/ThixGlide/MatDesktop/`) is a COPY from MatDesign (0.5.0): never edit it here; `UiTests.The_copy_of_MatDesktop_is_unchanged`.
+  The macOS menu of the program is MatDesktop's (`UseMatAppMenu()` in `Program.BuildAvaloniaApp` after the MacOSPlatformOptions, `MatAppMenu.Install` in `App.Initialize`):
+  "Über ThixGlide" opens the About page, "Einstellungen …" (⌘,) the settings page – both bring the main window to the front first.
 - Icons: `cd tools && npm install && node render-icons.js` renders `branding/*.svg` into `branding/png` and `src/ThixGlide/Assets`
   (see branding/README.md). The logo is also in MatCloud (`src/MatCloud/wwwroot/img/apps/thixglide*`).
 - `THIXGLIDE_DATA_DIR=<folder>` runs an own instance with its own data (its own key: another computer). Two instances on one machine need two ports.
