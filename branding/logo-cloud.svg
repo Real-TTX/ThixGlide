@@ -1,22 +1,30 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
-  <!--
-    The cloud tile of ThixGlide (home screen, 48 px and larger): the two screens and the gliding pointer of the app icon, and a cloud badge bottom
-    right, so the web app and the desktop app are told apart on a home screen. Maskable: everything important sits inside the safe zone
-    (centre circle of 80 %).
-  -->
+  <!-- ThixGlide: links ein Monitor, rechts ein Notebook, dazwischen gleitet der Mauszeiger auf einer gepunkteten Bahn hinüber. Icon system (Matthix.Apps proposals/icon-system): main colour #1418F0. -->
   <defs>
     <linearGradient id="tile" x1="0" y1="0" x2="0.55" y2="1">
-      <stop offset="0" stop-color="#5B6BFF"/>
-      <stop offset="1" stop-color="#0B10B0"/>
+      <stop offset="0" stop-color="#1A72F9"/>
+      <stop offset="1" stop-color="#0F0FC7"/>
     </linearGradient>
+    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#E9F0FF"/>
+    </linearGradient>
+    <filter id="lift" x="-25%" y="-25%" width="150%" height="160%">
+      <feDropShadow dx="0" dy="6" stdDeviation="7" flood-color="#020145" flood-opacity="0.4"/>
+    </filter>
   </defs>
-  <rect x="0" y="0" width="256" height="256" fill="url(#tile)"/>
-  <rect x="44" y="70" width="94" height="66" rx="11" fill="#FFFFFF"/>
-  <rect x="81" y="136" width="14" height="14" fill="#FFFFFF" fill-opacity="0.9"/>
-  <rect x="66" y="148" width="44" height="8" rx="4" fill="#FFFFFF"/>
-  <rect x="148" y="90" width="66" height="46" rx="8" fill="#FFFFFF"/>
-  <path d="M140 138H222L215 148H147Z" fill="#FFFFFF" fill-opacity="0.92"/>
-  <path d="M72 112C90 76 124 72 148 100" fill="none" stroke="#0B10B0" stroke-opacity="0.55" stroke-width="6" stroke-linecap="round" stroke-dasharray="0.1 13"/>
-  <path transform="translate(146 96) scale(1.3)" d="M0 0L0 36L9.5 27.5L16 42L22.5 39L16.2 25.2L28 25Z" fill="#38E1FF" stroke="#0A0F7A" stroke-width="3.2" stroke-linejoin="round"/>
-  <path d="M168 214h40a20 20 0 0 0 2-39.9 27 27 0 0 0-52 6A17 17 0 0 0 168 214z" fill="#0A0F7A" stroke="#FFFFFF" stroke-width="8" stroke-linejoin="round"/>
+  <rect width="256" height="256" fill="url(#tile)"/>
+  <g transform="translate(128 120) scale(0.82) translate(-134 -114)">
+  <g filter="url(#lift)">
+  <rect x="30" y="64" width="110" height="78" rx="12" fill="url(#paper)"/>
+  <rect x="152" y="88" width="78" height="56" rx="9" fill="url(#paper)"/>
+  </g>
+  <rect x="38" y="72" width="94" height="62" rx="6" fill="#0C00B0" fill-opacity="0.22"/>
+  <rect x="77" y="142" width="16" height="18" fill="#FFFFFF" fill-opacity="0.72"/>
+  <rect x="60" y="157" width="50" height="11" rx="5.5" fill="#FFFFFF"/>
+  <rect x="158" y="94" width="66" height="44" rx="4" fill="#0C00B0" fill-opacity="0.22"/>
+  <path d="M144 147H238L230 159H152Z" fill="#FFFFFF" fill-opacity="0.72"/>
+  <path d="M62 116C84 70 128 64 158 100" fill="none" stroke="#0C00B0" stroke-opacity="0.72" stroke-width="9" stroke-linecap="round" stroke-dasharray="0.1 16"/>
+  <path transform="translate(156 98) scale(1.55)" d="M0 0L0 36L9.5 27.5L16 42L22.5 39L16.2 25.2L28 25Z" fill="#FFFFFF" stroke="#0C00B0" stroke-width="3.4" stroke-linejoin="round"/>
+  </g>
 </svg>
