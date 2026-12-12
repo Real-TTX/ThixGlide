@@ -97,6 +97,13 @@ public interface IDragBridge
 public static class GlideEngine
 {
     private static readonly object Gate = new();
+
+    /// <summary>
+    /// Pausing and adopting a link: a new link is added and hears the pause in one step, a pause reaches the links of that moment in one step –
+    /// a link adopted while pausing hears Paused exactly once, never a stale state after a newer one.
+    /// </summary>
+    private static readonly object PauseGate = new();
+
     private static readonly ConcurrentDictionary<Guid, GlideLink> Links = new();
     private static readonly ConcurrentDictionary<Guid, (DateTimeOffset NextTry, int Failures)> Backoff = new();
     private static readonly ConcurrentDictionary<Guid, byte> Calling = new();
@@ -112,6 +119,18 @@ public static class GlideEngine
 
     /// <summary>The key of a glide was held here when the capture began (its key up comes captured; until then it counts as held).</summary>
     private static bool _switchKeyFromHere;
+
+    /// <summary>Windows let go of the key of the glide locally when the capture began (<see cref="TakeSwitchKeyAlong"/>).</summary>
+    private static bool _switchKeyLetGoHere;
+
+    /// <summary>Since the capture began: the modifiers whose key down came captured and whose key up has not (held over there now).</summary>
+    private static readonly HashSet<ushort> CapturedModifiersDown = [];
+
+    /// <summary>
+    /// Since the capture began: modifiers held here before it whose key up came captured – the system here never saw it go up (the tap / hook
+    /// swallowed it) and still holds the key. Let go of when the capture ends (<see cref="EndCapture"/>): a Control stuck on a Mac made every click a right click.
+    /// </summary>
+    private static readonly HashSet<ushort> ModifiersHeldHere = [];
 
     /// <summary>While receiving: when Leave was said last (it is said again while the pointer keeps pressing – the key may be held now).</summary>
     private static long _leaveSaidAt;
@@ -381,22 +400,26 @@ public static class GlideEngine
     public static void SetPaused(bool paused)
     {
         GlideMode mode;
-        lock (Gate)
+        lock (PauseGate)
         {
-            if (_paused == paused)
+            lock (Gate)
             {
-                return;
+                if (_paused == paused)
+                {
+                    return;
+                }
+
+                _paused = paused;
+                mode = _mode;
             }
 
-            _paused = paused;
-            mode = _mode;
+            foreach (var link in Links.Values)
+            {
+                link.Send(GlideMessage.PausedState(paused));
+            }
         }
 
         Log.Info(paused ? "Paused: nothing glides to or from this computer" : "Goes on: the mouse glides again");
-        foreach (var link in Links.Values)
-        {
-            link.Send(GlideMessage.PausedState(paused));
-        }
 
         if (paused && mode == GlideMode.Sending)
         {
@@ -468,12 +491,17 @@ public static class GlideEngine
     {
         var key = SettingsService.Get().SwitchKey;
         var held = key != SwitchKey.None && input.IsKeyDown(key);
+        var letGo = held && OperatingSystem.IsWindows();
         lock (Gate)
         {
             _switchKeyFromHere = held;
+            _switchKeyLetGoHere = letGo;
+            CapturedModifiersDown.Clear();
+            ModifiersHeldHere.Clear();
         }
 
-        if (held && OperatingSystem.IsWindows())
+        // macOS: the key stays down here until the capture ends (EndCapture lets go of it if its key up came captured)
+        if (letGo)
         {
             if (key == SwitchKey.Alt)
             {
@@ -487,6 +515,43 @@ public static class GlideEngine
                 input.Key(usage, false);
             }
         }
+    }
+
+    /// <summary>
+    /// The capture ends (home, given back, an Enter crossing): a modifier held here when it began and let go of over there is let go of here
+    /// too – its key up was swallowed, so the system here still held it (macOS: a stuck Control turned every click into a right click; Windows:
+    /// a stuck Shift or Ctrl). A modifier held again over there and still held stays: its own key up comes here now.
+    /// </summary>
+    private static void EndCapture(IInputPlatform input)
+    {
+        input.IsCapturing = false;
+        ushort[] stuck;
+        lock (Gate)
+        {
+            stuck = [.. ModifiersHeldHere.Where(usage => !CapturedModifiersDown.Contains(usage)).Order()];
+            ModifiersHeldHere.Clear();
+            CapturedModifiersDown.Clear();
+            _switchKeyLetGoHere = false;
+        }
+
+        if (stuck.Length == 0)
+        {
+            return;
+        }
+
+        if (OperatingSystem.IsWindows() && stuck.Any(usage => usage is KeyMap.LeftAlt or KeyMap.RightAlt))
+        {
+            // Alt down and up with nothing between opens the menu bar of the window in front: Ctrl in between masks it
+            input.Key(KeyMap.LeftControl, true);
+            input.Key(KeyMap.LeftControl, false);
+        }
+
+        foreach (var usage in stuck)
+        {
+            input.Key(usage, false);
+        }
+
+        Log.Info($"Capture ended: let go here of {stuck.Length} modifier(s) held when it began (their key up went over there)");
     }
 
     /// <summary>Mouse and keyboard back to this computer (Ctrl+Alt+Esc, the tray, a connection that ended).</summary>
@@ -513,7 +578,7 @@ public static class GlideEngine
         DropCarried();
         if (_input is { } input)
         {
-            input.IsCapturing = false;
+            EndCapture(input);
             var (x, y) = input.Screens.ParkingPoint;
             input.MovePointer(x, y);
         }
@@ -857,17 +922,21 @@ public static class GlideEngine
         link.SendsMoves = () => IsSendingTo(id);
         link.MessageReceived += OnMessage;
         link.Closed += OnLinkClosed;
-        Links[id] = link;
+        lock (PauseGate)
+        {
+            // added and told the pause in one step: a SetPaused at this moment either finds the link or set the state read here, never both
+            Links[id] = link;
+            if (Volatile.Read(ref _paused))
+            {
+                link.Send(GlideMessage.PausedState(true));
+            }
+        }
+
         link.Start();
         RefreshComputers();
         if (ArrangementMessage() is { } arrangement)
         {
             link.Send(arrangement);
-        }
-
-        if (Volatile.Read(ref _paused))
-        {
-            link.Send(GlideMessage.PausedState(true));
         }
 
         var info = InfoOf(link);
@@ -1097,7 +1166,7 @@ public static class GlideEngine
         if (input.IsCapturing)
         {
             DropCarried();
-            input.IsCapturing = false;
+            EndCapture(input);
         }
 
         if (abandoned is { } other && Links.TryGetValue(other, out var previous))
@@ -1154,7 +1223,7 @@ public static class GlideEngine
         if (givenBack)
         {
             DropCarried();
-            input.IsCapturing = false;
+            EndCapture(input);
             Log.Info($"{link.Peer.Name} gave the mouse back: its own mouse moved there");
             Raise();
         }
@@ -1346,7 +1415,7 @@ public static class GlideEngine
             DropCarried();
             if (_input is { } input)
             {
-                input.IsCapturing = false;
+                EndCapture(input);
                 var point = input.Screens.EntryPoint(entryEdge, fraction);
                 input.MovePointer(point.X, point.Y);
                 Log.Info($"Mouse home: in through the {entryEdge.ToString().ToLowerInvariant()} edge → {point.X},{point.Y}");
@@ -1879,14 +1948,22 @@ public static class GlideEngine
         {
             if (KeyMap.IsModifier(usage))
             {
+                var isSwitchKey = SwitchKeyVariants(SettingsService.Get().SwitchKey).Contains(usage);
                 if (down)
                 {
                     ModifiersDown.Add(usage);
+                    CapturedModifiersDown.Add(usage);
                 }
                 else
                 {
                     ModifiersDown.Remove(usage);
-                    if (SwitchKeyVariants(SettingsService.Get().SwitchKey).Contains(usage))
+                    if (!CapturedModifiersDown.Remove(usage) && !(isSwitchKey && _switchKeyLetGoHere))
+                    {
+                        // its key down came before the capture: held here, and this key up never reaches the system here
+                        ModifiersHeldHere.Add(usage);
+                    }
+
+                    if (isSwitchKey)
                     {
                         _switchKeyFromHere = false;
                     }

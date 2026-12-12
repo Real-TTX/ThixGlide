@@ -155,6 +155,79 @@ public sealed class PauseTests : IDisposable
     }
 
     [Fact]
+    public async Task Modifiers_held_here_when_the_mouse_went_and_let_go_of_over_there_are_let_go_of_here_when_it_comes_home()
+    {
+        var port = Start();
+        try
+        {
+            using var mac = await TestMac.ConnectAsync(port);
+            await TestMac.WaitForAsync(() => GlideEngine.Status.Links.Count == 1);
+            _data.Input.Sink!.OnLocalMove(1919, 540, 4, 0);
+            Assert.Equal(MessageKind.Enter, (await mac.NextAsync()).Kind);
+
+            // Shift held here, let go over there (its key down came before the capture; this key up is swallowed here)
+            _data.Input.Sink.OnCapturedKey(KeyMap.LeftShift, false);
+            Assert.Equal(GlideMessage.Press(KeyMap.LeftShift, false), await mac.NextAsync());
+            // Alt pressed and let go over there: nothing here
+            _data.Input.Sink.OnCapturedKey(KeyMap.LeftAlt, true);
+            _data.Input.Sink.OnCapturedKey(KeyMap.LeftAlt, false);
+            Assert.Equal(GlideMessage.Press(KeyMap.LeftAlt, true), await mac.NextAsync());
+            Assert.Equal(GlideMessage.Press(KeyMap.LeftAlt, false), await mac.NextAsync());
+            // Control held here, let go and pressed again over there – still held: its own key up comes here
+            _data.Input.Sink.OnCapturedKey(KeyMap.LeftControl, false);
+            _data.Input.Sink.OnCapturedKey(KeyMap.LeftControl, true);
+            Assert.Equal(GlideMessage.Press(KeyMap.LeftControl, false), await mac.NextAsync());
+            Assert.Equal(GlideMessage.Press(KeyMap.LeftControl, true), await mac.NextAsync());
+            Assert.DoesNotContain(_data.Input.Typed, line => line.StartsWith("key ", StringComparison.Ordinal));
+
+            GlideEngine.ReturnHome();
+            Assert.False(_data.Input.IsCapturing);
+            var keys = _data.Input.Typed.Where(line => line.StartsWith("key ", StringComparison.Ordinal)).ToList();
+            Assert.Equal(["key 0xE1 up"], keys);
+            Assert.Equal(MessageKind.Release, (await mac.NextAsync()).Kind);
+
+            // the next glide starts afresh: nothing left over from the last one
+            _data.Input.Sink.OnLocalMove(1919, 540, 4, 0);
+            Assert.Equal(MessageKind.Enter, (await mac.NextAsync()).Kind);
+            GlideEngine.ReturnHome();
+            Assert.Equal(["key 0xE1 up"], _data.Input.Typed.Where(line => line.StartsWith("key ", StringComparison.Ordinal)));
+        }
+        finally
+        {
+            GlideEngine.Stop();
+        }
+    }
+
+    [Fact]
+    public async Task The_switch_key_held_here_is_let_go_of_here_exactly_once()
+    {
+        var port = Start(SwitchKey.Control);
+        try
+        {
+            using var mac = await TestMac.ConnectAsync(port);
+            await TestMac.WaitForAsync(() => GlideEngine.Status.Links.Count == 1);
+            _data.Input.KeysDown.Add(SwitchKey.Control);
+            _data.Input.Sink!.OnLocalMove(1919, 540, 4, 0);
+            Assert.Equal(MessageKind.Enter, (await mac.NextAsync()).Kind);
+
+            // let go over there, then the mouse comes home without it (Windows let go of it when the capture began, macOS when it ends)
+            _data.Input.KeysDown.Clear();
+            _data.Input.Sink.OnCapturedKey(KeyMap.LeftControl, false);
+            Assert.Equal(GlideMessage.Press(KeyMap.LeftControl, false), await mac.NextAsync());
+            GlideEngine.ReturnHome();
+            Assert.Single(_data.Input.Typed, line => line == "key 0xE0 up");
+            if (!OperatingSystem.IsWindows())
+            {
+                Assert.Equal("key 0xE0 up", _data.Input.Typed.Last(line => line.StartsWith("key ", StringComparison.Ordinal)));
+            }
+        }
+        finally
+        {
+            GlideEngine.Stop();
+        }
+    }
+
+    [Fact]
     public async Task Pressing_on_against_an_edge_says_Leave_again_but_never_while_a_button_drags()
     {
         var port = Start();

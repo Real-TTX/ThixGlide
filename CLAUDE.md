@@ -93,12 +93,16 @@ title bar, menu, tray, setup window), SQLite (Microsoft.Data.Sqlite). The app fo
   system and screens; Enter with edge, point, screens and a missing permission; the first three moves with the pointer state – shown, hidden,
   suppressed after touch –; Leave, home, given back) – the protocol to look at when a pointer goes somewhere odd.
 - **Pausing** (`GlideEngine.SetPaused`, `IsPaused`; title bar, tray, overview): nothing glides to or from this computer – its mouse comes home
-  (Release), a mouse that is here goes back (`GiveBack`), every link hears Paused (a new link hears it first), and an Enter that comes anyway
+  (Release), a mouse that is here goes back (`GiveBack`), every link hears Paused (a new link hears it first – added to the links and told in one step under `PauseGate`, so a pause at that
+  moment reaches it exactly once), and an Enter that comes anyway
   (an older version) is answered with Release at once. A computer that heard Paused from a neighbour (`PausedPeers`, `LinkInfo.IsPaused`)
   keeps its mouse at the edge to it (OnLocalMove, OnLeave). Kept while the app runs, not in the settings. **The key of a glide**
   (`AppSettings.SwitchKey`: Control, Alt, Shift; `IInputPlatform.IsKeyDown` – GetAsyncKeyState, CGEventSourceFlagsState): this computer's
   mouse glides over an edge only while it is held – here (the system says) and over there (the captured modifiers; a key held here when the
   capture began counts until its key up comes captured – Windows lets go of it locally at once, else its swallowed key up left it stuck).
+  **Modifiers held here when the capture began** and let go of over there (their key up swallowed by the hook / tap) are let go of here when
+  the capture ends (`EndCapture`: home, given back, crossing Enters) – unless pressed again over there and still held; macOS: a stuck Control
+  turned every click into a right click.
   The receiver says Leave once per push and again every 300 ms while the pointer keeps pressing (the key may be pressed only then) – never
   again while the left button is down (a window dragged against the edge); "is next, but …" is logged once per 10 s.
 - **The arrangement between connected computers** (no cloud needed): `AppSettings.ArrangementChangedOn` is set when a person arranges
@@ -148,8 +152,8 @@ title bar, menu, tray, setup window), SQLite (Microsoft.Data.Sqlite). The app fo
   (datagrams sealed and opened, a burst made one, the engine against a "Mac" with its own UDP socket: datagrams ahead of their Enter, lost,
   late, the total before a click, this mouse over there as datagrams, the total at rest, kept awake, an older version gets Move messages),
   `PauseTests` (paused: the edge does nothing, the other computer hears it, an Enter is given back, home when paused over there, given back
-  when paused while receiving; a paused neighbour keeps the mouse here, a new link hears the pause first; the switch key here and over there;
-  Leave said again while pressing, not while dragging; `TestMac` is the other computer of these and the move tests),
+  when paused while receiving; a paused neighbour keeps the mouse here, a new link hears the pause first; the switch key here and over there (let go of here exactly once);
+  modifiers held here and let go of over there let go of here at home; Leave said again while pressing, not while dragging; `TestMac` is the other computer of these and the move tests),
   `TransferTests` (offer messages, safe names, the engine against the "Mac" with its own listener: files carried in and let go → the folder under the pointer with
   " (2)" and "../" dropped, an image of its clipboard; files dragged to the edge → offered, held, fetched by it; a stranger refused; copied
   files once per copy), `SyncTests` (two computers against `FakeCloud`: the arrangement, a pairing
