@@ -34,7 +34,7 @@
               </Grid>
             </Border>
             <TextBlock TextWrapping="Wrap" LineHeight="21"
-                       Text="ThixGlide teilt Maus und Tastatur zwischen deinen Computern – Windows und Mac: Fahr mit dem Zeiger über den Rand des Bildschirms und arbeite nahtlos am Nachbarn weiter, mit Tastatur und Zwischenablage. Die Computer koppeln sich einmal – per Anfrage oder Kopplungscode –, jede Verbindung ist Ende-zu-Ende verschlüsselt (ECDH, AES-256-GCM). Mit ThixCloud kennen alle deine Computer dieselbe Anordnung und dieselben Kopplungen." />
+                       Text="ThixGlide teilt Maus und Tastatur zwischen deinen Computern – Windows und Mac: Fahr mit dem Zeiger über den Rand des Bildschirms und arbeite nahtlos am Nachbarn weiter, mit Tastatur und Zwischenablage. Die Computer koppeln sich einmal – per Anfrage oder Kopplungscode –, jede Verbindung ist Ende-zu-Ende verschlüsselt (ECDH, AES-256-GCM). Mit MatCloud kennen alle deine Computer dieselbe Anordnung und dieselben Kopplungen." />
             <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto">
               <TextBlock Text="Build" Theme="{StaticResource MatText.Muted}" Margin="0,3,24,3" />
               <TextBlock Grid.Column="1" x:Name="BuildText" Margin="0,3" />

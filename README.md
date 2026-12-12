@@ -33,7 +33,7 @@ Zwischenablage. Zurück geht es genauso, oder jederzeit mit **Strg+Alt+Esc**.
   Computer in der Übersicht) fragt ihn sofort – ohne Adresse oder Namen einzutippen.
 - **Eine Anordnung für alle:** verbundene Computer gleichen die Anordnung direkt miteinander ab – einmal auf einem Computer zurechtgezogen,
   stimmt sie auf allen (auch ohne Cloud).
-- **Über die ThixCloud geteilt:** mit ThixCloud (MatCloud) kennen alle Computer deines Kontos dieselbe Anordnung und dieselben Kopplungen – ein
+- **Über die MatCloud geteilt:** mit MatCloud kennen alle Computer deines Kontos dieselbe Anordnung und dieselben Kopplungen – ein
   Computer, den du einmal erlaubt hast, wird auf keinem deiner Computer noch einmal gefragt. Die privaten Schlüssel verlassen die Computer nie.
 - **Sicher:** jede Installation hat ihren eigenen Schlüssel (ECDSA P-256); jede Verbindung ist mit einem frischen Schlüssel (ECDH) und
   **AES-256-GCM** verschlüsselt, beide Seiten beweisen mit einer Signatur, dass sie der gekoppelte Computer sind. Administratoren können per

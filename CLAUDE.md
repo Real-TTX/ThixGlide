@@ -9,7 +9,7 @@ with a window and a tray / menu bar icon that runs on every computer. Move the p
 the clipboard (text, an image, copied files) work on the computer next to it in the **arrangement** (a grid of computers: `Column` / `Row`; the neighbour of an
 edge is the computer in the next column / row). Ctrl+Alt+Esc brings them back. Computers **pair once** – by a **request** (typed IP address;
 the other computer asks its person, both show the same six-digit comparison code) or by the **pairing code** the other computer shows (six
-digits, five minutes, used once, five wrong tries end it). **ThixCloud** (MatCloud, sibling repository `../MatCloud`, app id `glide`, contract
+digits, five minutes, used once, five wrong tries end it). **MatCloud** (sibling repository `../MatCloud`, app id `glide`, contract
 1.20.0, the **general sync**) keeps the computers (name, addresses, port, public key + fingerprint, place, options) and the pairings the same on
 every computer of the account: a computer allowed once is never asked again by any of them. Private keys never leave a computer. UI language
 German; code, comments and identifiers English.

@@ -165,7 +165,7 @@ public sealed class PairingsPage : UserControl, IGlidePage
             }
         };
         return PageLayout.List("Kopplungen",
-            "Welche Computer einander vertrauen. Einmal erlaubt (oder mit dem Kopplungscode bestätigt), gilt eine Kopplung mit ThixCloud auf allen Computern deines Kontos – es wird nicht noch einmal gefragt.",
+            "Welche Computer einander vertrauen. Einmal erlaubt (oder mit dem Kopplungscode bestätigt), gilt eine Kopplung mit MatCloud auf allen Computern deines Kontos – es wird nicht noch einmal gefragt.",
             _toolbar, _message, _table, new ActionBar { Children = { _pairButton, _codeButton, _detailsButton, _deleteButton } }, _count);
     }
 

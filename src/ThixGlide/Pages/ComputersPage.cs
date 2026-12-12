@@ -202,7 +202,7 @@ public sealed class ComputersPage : UserControl, IGlidePage
         };
         _deleteButton.Click += async (_, _) => await DeleteAsync();
         return PageLayout.List("Computer",
-            "Die Computer, zu denen Maus und Tastatur gleiten können. Name, Adressen und Platz gehen mit ThixCloud auf alle deine Computer – der private Schlüssel eines Computers nie.",
+            "Die Computer, zu denen Maus und Tastatur gleiten können. Name, Adressen und Platz gehen mit MatCloud auf alle deine Computer – der private Schlüssel eines Computers nie.",
             _toolbar, _message, _table, new ActionBar { Children = { _pairButton, _newButton, _editButton, _connectButton, _deleteButton } }, _count);
     }
 

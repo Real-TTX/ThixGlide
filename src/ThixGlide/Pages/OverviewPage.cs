@@ -161,7 +161,7 @@ public sealed class OverviewPage : UserControl, IGlidePage
         _connectedTile.SetDetail(_status.Links.Count == 0 ? "Noch kein Computer verbunden" : string.Join(", ", _status.Links.Select(link => link.Name)),
             _status.Links.Count > 0 ? "check-circle" : null, "Mat.Success");
         _pairedTile.Value = paired.ToString(System.Globalization.CultureInfo.CurrentCulture);
-        _pairedTile.SetDetail(SyncService.IsConnected ? "Mit ThixCloud auf allen Computern" : "Auf diesem Computer");
+        _pairedTile.SetDetail(SyncService.IsConnected ? "Mit MatCloud auf allen Computern" : "Auf diesem Computer");
         _thisTile.Value = self.Name;
         _thisTile.SetDetail($"{Texts.PlatformName(self.Platform)} · {self.Addresses.FirstOrDefault() ?? "–"} · Port {settings.Port}");
 
