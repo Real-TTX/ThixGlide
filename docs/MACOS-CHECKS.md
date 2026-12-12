@@ -26,7 +26,9 @@ mit echter Maus. Bitte auf einem Mac prüfen:
    Steht dort „its datagrams do not arrive“, blockiert eine Firewall UDP 24860 (die Maus geht dann über die Verbindung, zäher).
 6e. **Pausieren und Taste:** Menüleiste › „Pausieren“ – die Maus des PCs hält am Rand zum Mac an; „Fortsetzen“. Einstellungen › Teilen ›
    „Wechseln nur mit gedrückter Taste“ = Control: ohne Taste bleibt die Maus am Rand, mit gehaltener Control-Taste gleitet sie. Danach am Mac
-   prüfen, ob Control „hängt“ (ein Klick wirkt wie Rechtsklick) – dann bitte melden.
+   prüfen, ob Control „hängt“ (ein Klick wirkt wie Rechtsklick) – dann bitte melden. Seit 12.12. lässt der Mac eine beim Wechsel gehaltene und
+   drüben losgelassene Taste los, sobald die Maus zurückkommt (auch Shift/Option/Command): besonders prüfen – am Mac Control halten, zum PC
+   gleiten, Control drüben loslassen, mit der PC-Maus zurückgeben oder über „Maus zurückholen“ heimholen, dann klicken (normaler Klick?).
 7. **Menüleiste:** das Symbol (Vorlage, hell/dunkel), das Menü (verbundene Computer, Maus zurückholen, Koppeln, Teilen aus/ein).
 8. **Nach einem Update:** fragt macOS die Bedienungshilfen neu ab (Ad-hoc-Signatur), bitte notieren.
 
