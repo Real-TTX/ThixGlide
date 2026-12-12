@@ -89,7 +89,7 @@ internal static class ThixGlideSetup
         {
             MatSetupMode.Uninstall =>
             [
-                MatSetupStep.Uninstall("Programm, Startmenü-Eintrag, Desktop-Verknüpfung und Autostart werden entfernt. Deine Computer und Kopplungen bleiben erhalten (und in der ThixCloud, wenn verbunden)."),
+                MatSetupStep.Uninstall("Programm, Startmenü-Eintrag, Desktop-Verknüpfung und Autostart werden entfernt. Deine Computer und Kopplungen bleiben erhalten (und in der MatCloud, wenn verbunden)."),
             ],
             MatSetupMode.Update =>
             [

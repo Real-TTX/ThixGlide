@@ -89,7 +89,7 @@
           <TabItem x:Name="CloudTabItem" Header="Cloud">
             <StackPanel>
               <TextBlock Theme="{StaticResource MatText.Muted}" Margin="0,0,0,16"
-                         TextWrapping="Wrap" Text="Mit ThixCloud (MatCloud) kennen alle deine Computer dieselbe Anordnung und dieselben Kopplungen: ein Computer deines Kontos wird nur einmal gefragt. Die privaten Schlüssel der Computer verlassen sie nie." />
+                         TextWrapping="Wrap" Text="Mit MatCloud kennen alle deine Computer dieselbe Anordnung und dieselben Kopplungen: ein Computer deines Kontos wird nur einmal gefragt. Die privaten Schlüssel der Computer verlassen sie nie." />
               <controls:InfoBar x:Name="CloudMessage" />
 
               <!-- Not connected: sign in, in the browser (every account, also MatIdentity) or with user name and password -->
