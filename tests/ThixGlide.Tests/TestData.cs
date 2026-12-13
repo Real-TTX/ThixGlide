@@ -26,7 +26,7 @@ internal sealed class TestData : IDisposable
         SettingsStore.Reset();
         TokenStore.UseMemoryForTests(true);
         DeviceIdentity.Reset();
-        CloudHandoff.Folder = Path.Combine(Folder, "handoff"); // never the sign-in a real ThixLauncher left
+        CloudHandoff.Folder = Path.Combine(Folder, "handoff"); // never the sign-in a real MatLauncher left
         AccessPolicy.UsePolicyReaderForTests(_ => false);
         CloudClient.HandlerForTests = null;
         Ui.OpenExternalForTests = _ => { }; // never a real browser or folder
