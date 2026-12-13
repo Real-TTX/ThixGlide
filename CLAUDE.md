@@ -213,7 +213,7 @@ src/ThixGlide            (Avalonia app)
                          `--minimize-to-tray=yes|no`, Einstellungen › Allgemein): on – the tray icon, the X hides the window, a start in the
                          background stays hidden, macOS: in the Dock only while the window is open (NSApplication activation policy, objc) –; off –
                          no tray icon, closing ends ThixGlide (MainWindow.ExitRequested → App.ExitApplication), every start shows the window, an
-                         ordinary Dock app; ApplyTrayIcon on SettingsService.Changed. The same option in every Thix app (ThixLauncher asks it).
+                         ordinary Dock app; ApplyTrayIcon on SettingsService.Changed. The same option in every Thix app (MatLauncher asks it).
   MainWindow             MatTitleBar (in the middle where the mouse is: "Maus bei … – zurückholen" / "Teilen aus – einschalten"), MatNav: Übersicht, Computer,
                          Kopplungen, Übertragungen; foot: cloud state, version = About; IGlidePage.Refresh (F5); Ctrl/Cmd+1…4, +N pair, +, settings, +B fold;
                          closing goes through CloseToTrayOrExit (hide into the tray, or ExitRequested with "Anwendung ins Tray minimieren" off)

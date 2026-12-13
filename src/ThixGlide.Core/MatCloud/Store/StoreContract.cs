@@ -2,9 +2,9 @@
 namespace MatCloud.Contract.Store;
 
 /// <summary>
-/// The sign-in of ThixLauncher at the store of the Thix apps (thixapps.de): MatCloud vouches for the account with a short ticket (a compact JWS,
+/// The sign-in of MatLauncher at the store of the Thix apps (thixapps.de): MatCloud vouches for the account with a short ticket (a compact JWS,
 /// ES256) that the store checks with MatCloud's public key. Only a device of <see cref="CloudApps.Launcher"/> gets one; the store never sees a
-/// device token. See ThixLauncher docs/PERSONAL-APPS.md.
+/// device token. See MatLauncher docs/PERSONAL-APPS.md.
 /// </summary>
 public static class StoreContract
 {
