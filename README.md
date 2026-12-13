@@ -69,7 +69,7 @@ $1
 
 ## Installieren
 
-- **Windows:** `ThixGlideSetup.exe` aus den [Releases](https://github.com/Real-TTX/ThixGlide/releases) – oder über den **ThixLauncher**.
+- **Windows:** `ThixGlideSetup.exe` aus den [Releases](https://github.com/Real-TTX/ThixGlide/releases) – oder über den **MatLauncher**.
 - **macOS:** `ThixGlide-macOS-arm64.dmg` (Apple Silicon) bzw. `-x64.dmg` (Intel), ThixGlide nach „Programme“ ziehen. Ohne Developer-ID-Signatur
   fragt Gatekeeper einmal (Rechtsklick › Öffnen). ThixGlide braucht die Erlaubnis **„Bedienungshilfen“** (Systemeinstellungen › Datenschutz &
   Sicherheit), um Maus und Tastatur zu lesen und zu steuern – Einstellungen › Teilen › „Erlauben …“ führt hin.
