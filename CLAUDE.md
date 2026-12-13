@@ -14,6 +14,9 @@ digits, five minutes, used once, five wrong tries end it). **MatCloud** (sibling
 every computer of the account: a computer allowed once is never asked again by any of them. Private keys never leave a computer. UI language
 German; code, comments and identifiers English.
 
+Tray-Standard (entschieden 13.12.2026): "Anwendung ins Tray minimieren" on and the autostart on (the glide runs in the
+background on every computer); a settings.json without the value keeps the default (no migration).
+
 Stack: **.NET 10**, C#. Desktop: **Avalonia 11.3** with **MatDesktop** (the desktop toolkit of MatDesign: Fluent in the colours of the tokens,
 title bar, menu, tray, setup window), SQLite (Microsoft.Data.Sqlite). The app follows MatDesign's rules DESK, TRAY and SETUP. The scaffolding
 (setup, updates, autostart, tray, self test, snapshots, CI) comes from ThixBar / ThixFlash.
