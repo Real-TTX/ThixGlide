@@ -33,6 +33,7 @@
                   <ComboBoxItem Content="Dunkel" />
                 </ComboBox>
               </mat:MatSettingRow>
+              <mat:MatLanguageRow x:Name="LanguageRow" />
               <mat:MatSettingRow Title="Benachrichtigen, wenn ein Computer kommt oder geht" BorderThickness="0" Description="Eine Mitteilung, wenn sich ein gekoppelter Computer verbindet oder die Verbindung endet.">
                 <ToggleSwitch x:Name="NotifySwitch" OnContent="" OffContent="" AutomationProperties.Name="Benachrichtigen, wenn ein Computer kommt oder geht" />
               </mat:MatSettingRow>

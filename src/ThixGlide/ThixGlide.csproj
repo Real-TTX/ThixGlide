@@ -60,6 +60,7 @@
   <ItemGroup>
     <Using Include="System.IO" />
     <Using Include="System.Net.Http" />
+    <Using Include="MatDesktop.MatLanguage" Static="true" />
   </ItemGroup>
 
   <ItemGroup>

@@ -46,6 +46,8 @@ public partial class SettingsPage : UserControl
         });
         TrayRow.Description = TrayBehavior.Description;
         TraySwitch.IsCheckedChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { MinimizeToTray = TraySwitch.IsChecked == true }));
+        LanguageRow.LanguageChanged += (_, language) => Apply(() => SettingsService.Update(settings => settings with { Language = language }));
+        LanguageRow.RestartRequested += (_, _) => App.Instance.Restart();
         ThemeChoice.SelectionChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { Theme = (ThemeChoice)Math.Max(0, ThemeChoice.SelectedIndex) }));
         NotifySwitch.IsCheckedChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { NotifyOnConnection = NotifySwitch.IsChecked == true }));
         ComputerNameBox.LostFocus += (_, _) => Apply(() =>
@@ -100,6 +102,7 @@ public partial class SettingsPage : UserControl
             TraySwitch.IsChecked = settings.MinimizeToTray;
             TraySwitch.IsEnabled = !locked;
             ThemeChoice.SelectedIndex = (int)settings.Theme;
+            LanguageRow.Show(settings.Language);
             NotifySwitch.IsChecked = settings.NotifyOnConnection;
             if (!ComputerNameBox.IsFocused)
             {
@@ -117,7 +120,7 @@ public partial class SettingsPage : UserControl
             PortBox.Value = settings.Port;
             HidePointerSwitch.IsEnabled = !locked && OperatingSystem.IsWindows();
 
-            foreach (var control in new Control[] { ThemeChoice, NotifySwitch, ComputerNameBox, RequestsSwitch, DiscoverySwitch, DelayBox, CornerBox, SwitchKeyChoice, PortBox, CheckUpdatesSwitch, AutoInstallSwitch })
+            foreach (var control in new Control[] { ThemeChoice, LanguageRow, NotifySwitch, ComputerNameBox, RequestsSwitch, DiscoverySwitch, DelayBox, CornerBox, SwitchKeyChoice, PortBox, CheckUpdatesSwitch, AutoInstallSwitch })
             {
                 control.IsEnabled = !locked;
             }

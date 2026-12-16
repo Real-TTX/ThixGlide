@@ -24,6 +24,9 @@ public sealed record AppSettings
 {
     public ThemeChoice Theme { get; init; } = ThemeChoice.System;
 
+    /// <summary>The language of the program: null = the system (German for a German system, else English), "de" or "en" (MatDesign docs/LANGUAGES.md). Takes effect at the next start.</summary>
+    public string? Language { get; init; }
+
     // ---- This computer ----------------------------------------------------------------------------------------------
 
     /// <summary>The id of this installation (the key of its <see cref="Computer"/>); made at the first start.</summary>

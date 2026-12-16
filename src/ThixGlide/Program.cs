@@ -15,6 +15,9 @@ internal static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        // "Jetzt neu starten" of the setting Language: wait until the old process has ended, so this one is the first instance.
+        args = MatDesktop.MatRestart.WaitForPrevious(args);
+
         // The Windows sign-in service ("--secure-input-service", LocalSystem), its helper on the secure desktop ("--secure-input-helper", SYSTEM in
         // a session) and the elevated jobs ("--elevated <job.json> <sha256>") come first: no window, no settings, no single instance – and the
         // service and its helper keep their log in the admin-only service folder before anything reads the data folder.

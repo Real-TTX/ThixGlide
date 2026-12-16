@@ -14,6 +14,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Using Include="ThixGlide.Core.Infrastructure.CoreLanguage" Static="true" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="ThixGlide.Tests" />
     <InternalsVisibleTo Include="ThixGlide" />
   </ItemGroup>
