@@ -15,14 +15,19 @@ internal static class TokenStore
     private static readonly byte[] Entropy = "ThixGlide.Cloud.DeviceToken"u8.ToArray();
 
     private static readonly Dictionary<string, string> TestTokens = [];
-    private static bool _useTestStore;
+    private static volatile bool _useTestStore;
+    private static volatile bool _testProcess;
 
     /// <summary>Stores the token; returns the value to keep in the settings (Windows) or an empty string (Keychain).</summary>
     public static string Save(string account, string token)
     {
         if (_useTestStore)
         {
-            TestTokens[TestKey(account)] = token;
+            lock (TestTokens)
+            {
+                TestTokens[TestKey(account)] = token;
+            }
+
             return "test";
         }
 
@@ -44,7 +49,10 @@ internal static class TokenStore
     {
         if (_useTestStore)
         {
-            return TestTokens.GetValueOrDefault(TestKey(account));
+            lock (TestTokens)
+            {
+                return TestTokens.GetValueOrDefault(TestKey(account));
+            }
         }
 
         try
@@ -73,7 +81,11 @@ internal static class TokenStore
     {
         if (_useTestStore)
         {
-            TestTokens.Remove(TestKey(account));
+            lock (TestTokens)
+            {
+                TestTokens.Remove(TestKey(account));
+            }
+
             return;
         }
 
@@ -93,10 +105,24 @@ internal static class TokenStore
     /// <summary>In the tests every data folder is a computer of its own: its tokens are its own, like the Keychain of each Mac.</summary>
     private static string TestKey(string account) => $"{AppPaths.DataDirectory}|{account}";
 
+    /// <summary>
+    /// Switches the store in memory on (self test, snapshots, each test) or back off. In the test process (<see cref="UseMemoryForTestProcess"/>) it stays on: a
+    /// page refresh still queued on the dispatcher when one test ends and the next begins (DeviceIdentity → Save) must never reach the real Keychain.
+    /// </summary>
     internal static void UseMemoryForTests(bool enabled)
     {
-        _useTestStore = enabled;
-        TestTokens.Clear();
+        _useTestStore = enabled || _testProcess;
+        lock (TestTokens)
+        {
+            TestTokens.Clear();
+        }
+    }
+
+    /// <summary>For the whole test process: the real store (Keychain, DPAPI) is never used, whatever a snapshot or self test switches back.</summary>
+    internal static void UseMemoryForTestProcess()
+    {
+        _testProcess = true;
+        UseMemoryForTests(true);
     }
 
     [SupportedOSPlatform("windows")]

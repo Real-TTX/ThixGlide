@@ -23,5 +23,8 @@ internal static class GermanTexts
 
         App.LanguageForTests = "de";
         App.ApplyLanguage("de");
+
+        // no test ever touches the real Keychain or DPAPI, not even a page refresh still running after its test ended (TestData)
+        ThixGlide.Core.Infrastructure.TokenStore.UseMemoryForTestProcess();
     }
 }
