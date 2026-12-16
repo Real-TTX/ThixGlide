@@ -16,18 +16,18 @@ namespace ThixGlide.Pages;
 /// </summary>
 public sealed class ComputersPage : UserControl, IGlidePage
 {
-    private static readonly string[] Filters = ["Alle", "Verbunden", "Gekoppelt", "Nicht gekoppelt", "Ausgeschaltet"];
-    private static readonly string[] Sorts = ["Nach Name", "Nach Platz", "Zuletzt geändert"];
+    private static string[] Filters => [T("Alle", "All"), T("Verbunden", "Connected"), T("Gekoppelt", "Paired"), T("Nicht gekoppelt", "Not paired"), T("Ausgeschaltet", "Switched off")];
+    private static string[] Sorts => [T("Nach Name", "By name"), T("Nach Platz", "By place"), T("Zuletzt geändert", "Last changed")];
 
-    private readonly ListToolbar _toolbar = new("Computer suchen", Filters, Sorts);
+    private readonly ListToolbar _toolbar = new(T("Computer suchen", "Search computers"), Filters, Sorts);
     private readonly DataTable _table;
     private readonly InfoBar _message = new();
     private readonly TextBlock _count = new();
-    private readonly Button _pairButton = PageLayout.Primary("link", "Computer koppeln …");
-    private readonly Button _newButton = PageLayout.Button("plus", "Nur hinzufügen");
-    private readonly Button _editButton = PageLayout.Button("edit", "Bearbeiten");
-    private readonly Button _connectButton = PageLayout.Button("plug", "Verbinden");
-    private readonly Button _deleteButton = PageLayout.Delete("Entfernen");
+    private readonly Button _pairButton = PageLayout.Primary("link", T("Computer koppeln …", "Pair a computer …"));
+    private readonly Button _newButton = PageLayout.Button("plus", T("Nur hinzufügen", "Add only"));
+    private readonly Button _editButton = PageLayout.Button("edit", T("Bearbeiten", "Edit"));
+    private readonly Button _connectButton = PageLayout.Button("plug", T("Verbinden", "Connect"));
+    private readonly Button _deleteButton = PageLayout.Delete(T("Entfernen", "Remove"));
     private readonly Control _listView;
     private readonly ComputerForm _form = new();
     private IReadOnlyList<Computer> _computers = [];
@@ -41,13 +41,13 @@ public sealed class ComputersPage : UserControl, IGlidePage
             new TableColumn("Computer", new GridLength(3, GridUnitType.Star), row => DataTable.TwoLines(((Computer)row).Name,
                 string.Join(", ", ((Computer)row).Addresses.Take(2)), Texts.PlatformIcon(((Computer)row).Platform))),
             new TableColumn("System", new GridLength(120), row => DataTable.Badge(Texts.PlatformName(((Computer)row).Platform))),
-            new TableColumn("Platz", new GridLength(140), row => DataTable.Text(Texts.PlaceName((Computer)row, Self()), muted: true)),
-            new TableColumn("Zustand", new GridLength(200), row => DataTable.Text(Texts.ComputerState((Computer)row, _status), strong: _status.Links.Any(link => link.ComputerId == ((Computer)row).Id))),
+            new TableColumn(T("Platz", "Place"), new GridLength(140), row => DataTable.Text(Texts.PlaceName((Computer)row, Self()), muted: true)),
+            new TableColumn(T("Zustand", "State"), new GridLength(200), row => DataTable.Text(Texts.ComputerState((Computer)row, _status), strong: _status.Links.Any(link => link.ComputerId == ((Computer)row).Id))),
             new TableColumn("Cloud", new GridLength(150), row => DataTable.Text(Texts.CloudState(((Computer)row).SyncState), muted: true)),
-        ], "Computer")
+        ], T("Computer", "Computers"))
         {
             KeyOf = row => ((Computer)row).Id,
-            EmptyText = "Noch keine anderen Computer. Koppel einen mit seiner Adresse oder seinem Kopplungscode.",
+            EmptyText = T("Noch keine anderen Computer. Koppel einen mit seiner Adresse oder seinem Kopplungscode.", "No other computers yet. Pair one with its address or its pairing code."),
         };
         _table.SelectionChanged += (_, _) => UpdateActions();
         _table.RowActivated += (_, row) => ShowEdit((Computer)row);
@@ -160,7 +160,9 @@ public sealed class ComputersPage : UserControl, IGlidePage
             _table.SelectedItem = again;
         }
 
-        _count.Text = list.Count == _computers.Count ? Texts.Count(_computers.Count, "Computer", "Computer") : $"{list.Count} von {_computers.Count} Computern";
+        _count.Text = list.Count == _computers.Count
+            ? Texts.Count(_computers.Count, T("Computer", "computer"), T("Computer", "computers"))
+            : F("{0} von {1} Computern", _computers.Count == 1 ? "{0} of {1} computer" : "{0} of {1} computers", list.Count, _computers.Count);
         UpdateActions();
     }
 
@@ -172,7 +174,7 @@ public sealed class ComputersPage : UserControl, IGlidePage
             await dialog.ShowOverAsync(Ui.WindowOf(this));
             if (dialog.Result is { } computer)
             {
-                _message.Show($"„{computer.Name}“ ist gekoppelt und verbunden.", InfoSeverity.Success);
+                _message.Show(F("„{0}“ ist gekoppelt und verbunden.", "“{0}” is paired and connected.", computer.Name), InfoSeverity.Success);
                 Load();
             }
         };
@@ -198,11 +200,12 @@ public sealed class ComputersPage : UserControl, IGlidePage
             }
 
             GlideEngine.ConnectNow(computer.Id);
-            _message.Show($"Verbinde mit „{computer.Name}“ …", InfoSeverity.Info);
+            _message.Show(F("Verbinde mit „{0}“ …", "Connecting to “{0}” …", computer.Name), InfoSeverity.Info);
         };
         _deleteButton.Click += async (_, _) => await DeleteAsync();
-        return PageLayout.List("Computer",
-            "Die Computer, zu denen Maus und Tastatur gleiten können. Name, Adressen und Platz gehen mit MatCloud auf alle deine Computer – der private Schlüssel eines Computers nie.",
+        return PageLayout.List(T("Computer", "Computers"),
+            T("Die Computer, zu denen Maus und Tastatur gleiten können. Name, Adressen und Platz gehen mit MatCloud auf alle deine Computer – der private Schlüssel eines Computers nie.",
+                "The computers mouse and keyboard can glide to. Name, addresses and place go to all your computers with MatCloud – a computer’s private key never does."),
             _toolbar, _message, _table, new ActionBar { Children = { _pairButton, _newButton, _editButton, _connectButton, _deleteButton } }, _count);
     }
 
@@ -212,7 +215,7 @@ public sealed class ComputersPage : UserControl, IGlidePage
         await dialog.ShowOverAsync(Ui.WindowOf(this));
         if (dialog.Result is { } paired)
         {
-            _message.Show($"„{paired.Name}“ ist gekoppelt und verbunden.", InfoSeverity.Success);
+            _message.Show(F("„{0}“ ist gekoppelt und verbunden.", "“{0}” is paired and connected.", paired.Name), InfoSeverity.Success);
         }
 
         Load();
@@ -238,8 +241,9 @@ public sealed class ComputersPage : UserControl, IGlidePage
             return;
         }
 
-        if (!await ConfirmDialog.AskAsync(Ui.WindowOf(this), "Computer entfernen?",
-                $"„{computer.Name}“ verschwindet aus der Anordnung – auf allen Computern der Cloud – und seine Kopplung endet. Er kann sich danach neu koppeln.", "Entfernen", isDestructive: true))
+        if (!await ConfirmDialog.AskAsync(Ui.WindowOf(this), T("Computer entfernen?", "Remove computer?"),
+                F("„{0}“ verschwindet aus der Anordnung – auf allen Computern der Cloud – und seine Kopplung endet. Er kann sich danach neu koppeln.",
+                    "“{0}” disappears from the arrangement – on all computers of the cloud – and its pairing ends. It can pair again afterwards.", computer.Name), T("Entfernen", "Remove"), isDestructive: true))
         {
             return;
         }
@@ -247,7 +251,7 @@ public sealed class ComputersPage : UserControl, IGlidePage
         try
         {
             ComputerService.Delete(computer.Id);
-            _message.Show($"„{computer.Name}“ ist entfernt.", InfoSeverity.Success);
+            _message.Show(F("„{0}“ ist entfernt.", "“{0}” is removed.", computer.Name), InfoSeverity.Success);
         }
         catch (BusinessException exception)
         {

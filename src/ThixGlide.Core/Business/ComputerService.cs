@@ -52,7 +52,8 @@ public static class ComputerService
         var addresses = ParseAddresses(input.Addresses);
         if (addresses.Count == 0)
         {
-            throw new BusinessException("Bitte die Adresse des Computers angeben (IP-Adresse oder Name im Netzwerk).", nameof(ComputerInput.Addresses));
+            throw new BusinessException(T("Bitte die Adresse des Computers angeben (IP-Adresse oder Name im Netzwerk).",
+                "Please enter the address of the computer (IP address or name in the network)."), nameof(ComputerInput.Addresses));
         }
 
         var all = List();
@@ -86,11 +87,11 @@ public static class ComputerService
     public static Computer Update(Guid id, ComputerInput input)
     {
         AccessPolicy.EnsureConfigurationEditable();
-        var computer = Get(id) ?? throw new BusinessException("Diesen Computer gibt es nicht mehr.");
+        var computer = Get(id) ?? throw new BusinessException(T("Diesen Computer gibt es nicht mehr.", "This computer no longer exists."));
         var addresses = ParseAddresses(input.Addresses);
         if (addresses.Count == 0 && !IsSelf(computer))
         {
-            throw new BusinessException("Bitte mindestens eine Adresse angeben.", nameof(ComputerInput.Addresses));
+            throw new BusinessException(T("Bitte mindestens eine Adresse angeben.", "Please enter at least one address."), nameof(ComputerInput.Addresses));
         }
 
         var changed = Validate(computer with
@@ -120,10 +121,10 @@ public static class ComputerService
     public static void Delete(Guid id)
     {
         AccessPolicy.EnsureConfigurationEditable();
-        var computer = Get(id) ?? throw new BusinessException("Diesen Computer gibt es nicht mehr.");
+        var computer = Get(id) ?? throw new BusinessException(T("Diesen Computer gibt es nicht mehr.", "This computer no longer exists."));
         if (IsSelf(computer))
         {
-            throw new BusinessException("Dieser Computer gehört immer zur Anordnung.");
+            throw new BusinessException(T("Dieser Computer gehört immer zur Anordnung.", "This computer is always part of the arrangement."));
         }
 
         if (computer.HasKey)
@@ -145,13 +146,13 @@ public static class ComputerService
         AccessPolicy.EnsureConfigurationEditable();
         if (Math.Abs(column) > MaxGrid || Math.Abs(row) > MaxGrid)
         {
-            throw new BusinessException("So weit reicht die Anordnung nicht.");
+            throw new BusinessException(T("So weit reicht die Anordnung nicht.", "The arrangement does not reach that far."));
         }
 
         lock (Gate)
         {
             var all = List();
-            var moved = all.FirstOrDefault(computer => computer.Id == id) ?? throw new BusinessException("Diesen Computer gibt es nicht mehr.");
+            var moved = all.FirstOrDefault(computer => computer.Id == id) ?? throw new BusinessException(T("Diesen Computer gibt es nicht mehr.", "This computer no longer exists."));
             if (moved.Column == column && moved.Row == row)
             {
                 return;
@@ -431,7 +432,7 @@ public static class ComputerService
 
             if (Uri.CheckHostName(address) == UriHostNameType.Unknown)
             {
-                throw new BusinessException($"„{part}“ ist keine gültige Adresse.", nameof(ComputerInput.Addresses));
+                throw new BusinessException(F("„{0}“ ist keine gültige Adresse.", "“{0}” is not a valid address.", part), nameof(ComputerInput.Addresses));
             }
 
             if (!addresses.Contains(address, StringComparer.OrdinalIgnoreCase))
@@ -442,7 +443,7 @@ public static class ComputerService
 
         if (addresses.Count > MaxAddresses)
         {
-            throw new BusinessException($"Höchstens {MaxAddresses} Adressen.", nameof(ComputerInput.Addresses));
+            throw new BusinessException(F("Höchstens {0} Adressen.", "At most {0} addresses.", MaxAddresses), nameof(ComputerInput.Addresses));
         }
 
         return addresses;
@@ -458,27 +459,28 @@ public static class ComputerService
     {
         if (computer.Name.Length == 0)
         {
-            throw new BusinessException("Bitte einen Namen angeben.", nameof(ComputerInput.Name));
+            throw new BusinessException(T("Bitte einen Namen angeben.", "Please enter a name."), nameof(ComputerInput.Name));
         }
 
         if (computer.Name.Length > MaxNameLength)
         {
-            throw new BusinessException($"Der Name ist zu lang (höchstens {MaxNameLength} Zeichen).", nameof(ComputerInput.Name));
+            throw new BusinessException(F("Der Name ist zu lang (höchstens {0} Zeichen).", "The name is too long (at most {0} characters).", MaxNameLength), nameof(ComputerInput.Name));
         }
 
         if (computer.Port is < SettingsService.MinPort or > SettingsService.MaxPort)
         {
-            throw new BusinessException($"Der Port liegt zwischen {SettingsService.MinPort} und {SettingsService.MaxPort}.", nameof(ComputerInput.Port));
+            throw new BusinessException(F("Der Port liegt zwischen {0} und {1}.", "The port is between {0} and {1}.", SettingsService.MinPort, SettingsService.MaxPort), nameof(ComputerInput.Port));
         }
 
         if (Math.Abs(computer.Column) > MaxGrid || Math.Abs(computer.Row) > MaxGrid)
         {
-            throw new BusinessException($"Die Position liegt zwischen −{MaxGrid} und {MaxGrid}.", nameof(ComputerInput.Column));
+            throw new BusinessException(F("Die Position liegt zwischen −{0} und {0}.", "The position is between −{0} and {0}.", MaxGrid), nameof(ComputerInput.Column));
         }
 
         if (all.FirstOrDefault(other => other.Id != computer.Id && other.Column == computer.Column && other.Row == computer.Row) is { } occupant)
         {
-            throw new BusinessException($"An dieser Stelle steht schon „{occupant.Name}“ – zieh die Computer in der Anordnung zurecht.", nameof(ComputerInput.Column));
+            throw new BusinessException(F("An dieser Stelle steht schon „{0}“ – zieh die Computer in der Anordnung zurecht.",
+                "“{0}” is already in this place – drag the computers in the arrangement where you want them.", occupant.Name), nameof(ComputerInput.Column));
         }
 
         return computer;

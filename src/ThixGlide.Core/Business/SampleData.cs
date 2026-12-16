@@ -42,7 +42,7 @@ public static class SampleData
             new(Guid.Parse("a1000000-0000-4000-8000-000000000004"), TransferDirection.Download, TransferKind.ClipboardImage, MacBookId, "MacBook Air", "Zwischenablage.png", 1,
                 1_260_000, 1_260_000, TransferState.Done, null, null, now.AddMinutes(-44), now.AddMinutes(-44), []),
             new(Guid.Parse("a1000000-0000-4000-8000-000000000005"), TransferDirection.Download, TransferKind.Drop, SurfaceId, "Surface", "Messung.csv", 1,
-                96_000, 12_000, TransferState.Failed, desktop, "„Surface“ antwortet nicht mehr.", now.AddHours(-2), now.AddHours(-2), []),
+                96_000, 12_000, TransferState.Failed, desktop, T("„Surface“ antwortet nicht mehr.", "“Surface” is not answering anymore."), now.AddHours(-2), now.AddHours(-2), []),
         ];
     }
 

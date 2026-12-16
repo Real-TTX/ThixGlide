@@ -27,8 +27,8 @@ public sealed class ListToolbar : WrapPanel
         if (filters is { Count: > 0 })
         {
             _filter = new ComboBox { MinWidth = 170, ItemsSource = filters, SelectedIndex = 0 };
-            AutomationProperties.SetName(_filter, "Filter");
-            ToolTip.SetTip(_filter, "Filter");
+            AutomationProperties.SetName(_filter, T("Filter", "Filter"));
+            ToolTip.SetTip(_filter, T("Filter", "Filter"));
             _filter.SelectionChanged += (_, _) => Changed?.Invoke(this, EventArgs.Empty);
             Add(_filter);
         }
@@ -36,8 +36,8 @@ public sealed class ListToolbar : WrapPanel
         if (sorts is { Count: > 0 })
         {
             _sort = new ComboBox { MinWidth = 180, ItemsSource = sorts, SelectedIndex = 0 };
-            AutomationProperties.SetName(_sort, "Sortierung");
-            ToolTip.SetTip(_sort, "Sortierung");
+            AutomationProperties.SetName(_sort, T("Sortierung", "Sort"));
+            ToolTip.SetTip(_sort, T("Sortierung", "Sort"));
             _sort.SelectionChanged += (_, _) => Changed?.Invoke(this, EventArgs.Empty);
             Add(_sort);
         }

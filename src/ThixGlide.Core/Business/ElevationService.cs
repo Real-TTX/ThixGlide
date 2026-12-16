@@ -94,7 +94,7 @@ public static class ElevationService
                 throw new BusinessException(DeclinedMessageOf(job.Kind));
             }
 
-            return ReadResult(resultFile) ?? new ElevatedResult(false, $"Der Auftrag endete ohne Antwort (Code {exitCode}).");
+            return ReadResult(resultFile) ?? new ElevatedResult(false, F("Der Auftrag endete ohne Antwort (Code {0}).", "The job ended without an answer (code {0}).", exitCode));
         }
         finally
         {
@@ -121,7 +121,7 @@ public static class ElevationService
             var job = ReadJob(File.ReadAllText(jobFile, Encoding.UTF8), expectedHash);
             if (!IsElevated)
             {
-                throw new BusinessException("Ohne Administratorrechte – nichts ausgeführt.");
+                throw new BusinessException(T("Ohne Administratorrechte – nichts ausgeführt.", "Without administrator rights – nothing was done."));
             }
 
             Log.Info($"Elevated job {job.Kind} ({job.Id:N})");
@@ -134,7 +134,7 @@ public static class ElevationService
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             Log.Error("The elevated job failed", exception);
-            result = new ElevatedResult(false, $"Der Auftrag ist fehlgeschlagen: {exception.Message}");
+            result = new ElevatedResult(false, F("Der Auftrag ist fehlgeschlagen: {0}", "The job failed: {0}", exception.Message));
         }
 
         Log.Info($"Elevated job: {(result.Success ? "done" : "failed")} – {result.Message}");
@@ -157,7 +157,7 @@ public static class ElevationService
     {
         if (!string.Equals(HashOf(json), expectedHash, StringComparison.OrdinalIgnoreCase))
         {
-            throw new BusinessException("Der Auftrag wurde nach der Abfrage verändert – nichts ausgeführt.");
+            throw new BusinessException(T("Der Auftrag wurde nach der Abfrage verändert – nichts ausgeführt.", "The job was changed after the prompt – nothing was done."));
         }
 
         ElevatedJob? job;
@@ -167,12 +167,12 @@ public static class ElevationService
         }
         catch (JsonException)
         {
-            throw new BusinessException("Der Auftrag ist ungültig – nichts ausgeführt.");
+            throw new BusinessException(T("Der Auftrag ist ungültig – nichts ausgeführt.", "The job is not valid – nothing was done."));
         }
 
         if (job is null || job.Format != ElevatedJob.CurrentFormat || !Enum.IsDefined(job.Kind))
         {
-            throw new BusinessException("Diesen Auftrag gibt es nicht – nichts ausgeführt.");
+            throw new BusinessException(T("Diesen Auftrag gibt es nicht – nichts ausgeführt.", "This job does not exist – nothing was done."));
         }
 
         return job;
@@ -187,8 +187,8 @@ public static class ElevationService
         && !jobFile.Replace('\\', '/').Split('/').Contains("..");
 
     private static string DeclinedMessageOf(ElevatedJobKind kind) => kind == ElevatedJobKind.InstallSecureInput
-        ? "Abgebrochen – ohne Administratorrechte lässt sich der Anmeldedienst nicht einrichten."
-        : "Abgebrochen – ohne Administratorrechte lässt sich der Anmeldedienst nicht entfernen.";
+        ? T("Abgebrochen – ohne Administratorrechte lässt sich der Anmeldedienst nicht einrichten.", "Canceled – without administrator rights the sign-in service cannot be set up.")
+        : T("Abgebrochen – ohne Administratorrechte lässt sich der Anmeldedienst nicht entfernen.", "Canceled – without administrator rights the sign-in service cannot be removed.");
 
     private static string ResultFileOf(string jobFile) => jobFile[..^".json".Length] + ".result.json";
 

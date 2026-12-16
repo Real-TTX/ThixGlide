@@ -105,7 +105,7 @@ public static class InputPlatforms
             return new WindowsInput();
         }
 
-        return OperatingSystem.IsMacOS() ? new MacInput() : new NullInput("Dieses System wird nicht unterstützt.");
+        return OperatingSystem.IsMacOS() ? new MacInput() : new NullInput(T("Dieses System wird nicht unterstützt.", "This system is not supported."));
     }
 
     /// <summary>Tests put a recording layer in.</summary>

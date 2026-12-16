@@ -104,7 +104,9 @@ public partial class App : Application
     {
         if (await Task.Run(() => SyncService.ConnectFromLauncherAsync()) is { } account)
         {
-            Ui.Post(() => _trayIcon?.ShowNotification("Mit der MatCloud verbunden", $"ThixGlide gleicht deine Computer und Kopplungen jetzt mit der MatCloud ab (Konto {account}, angemeldet von MatLauncher)."));
+            Ui.Post(() => _trayIcon?.ShowNotification(T("Mit der MatCloud verbunden", "Connected to MatCloud"),
+                F("ThixGlide gleicht deine Computer und Kopplungen jetzt mit der MatCloud ab (Konto {0}, angemeldet von MatLauncher).",
+                    "ThixGlide now syncs your computers and pairings with MatCloud (account {0}, signed in by MatLauncher).", account)));
         }
     }
 
@@ -157,7 +159,8 @@ public partial class App : Application
             _trayIcon?.SetUpdateAvailable(result.IsUpdateAvailable);
             if (result is { IsUpdateAvailable: true, Manifest: { } manifest } && !SettingsService.Get().InstallUpdatesAutomatically)
             {
-                _trayIcon?.ShowNotification("Update verfügbar", $"ThixGlide {manifest.Version} kann installiert werden (Einstellungen › Updates).");
+                _trayIcon?.ShowNotification(T("Update verfügbar", "Update available"),
+                    F("ThixGlide {0} kann installiert werden (Einstellungen › Updates).", "ThixGlide {0} can be installed (Settings › Updates).", manifest.Version));
             }
         };
         UpdateCoordinator.Start();
@@ -196,14 +199,16 @@ public partial class App : Application
         GlideEngine.Drag = new Drag.AvaloniaDragBridge();
         TransferService.Finished += (_, transfer) => Ui.Post(() => NotifyTransfer(transfer));
         PairingService.RequestReceived += (_, request) => Ui.Post(() => ShowRequest(request));
-        SecureInputService.Needed += (_, _) => Ui.Post(() => _trayIcon?.ShowNotification("Anmeldebildschirm nicht erreichbar",
-            "Windows lässt ThixGlide nicht in die Kennwort-Eingabe dieses gesperrten Computers tippen. Unter Einstellungen › Teilen lässt sich dafür " +
-            "der Anmeldedienst einrichten.", isWarning: true, navigate: window => window.ShowSettings(Pages.SettingsPage.SharingTab)));
+        SecureInputService.Needed += (_, _) => Ui.Post(() => _trayIcon?.ShowNotification(T("Anmeldebildschirm nicht erreichbar", "Sign-in screen not reachable"),
+            T("Windows lässt ThixGlide nicht in die Kennwort-Eingabe dieses gesperrten Computers tippen. Unter Einstellungen › Teilen lässt sich dafür " +
+            "der Anmeldedienst einrichten.", "Windows does not let ThixGlide type into the password field of this locked computer. Under Settings › Sharing " +
+            "the sign-in service can be set up for it."), isWarning: true, navigate: window => window.ShowSettings(Pages.SettingsPage.SharingTab)));
         GlideEngine.Connected += (_, link) =>
         {
             if (SettingsService.Get().NotifyOnConnection)
             {
-                Ui.Post(() => _trayIcon?.ShowNotification($"{link.Name} ist verbunden", "Maus und Tastatur gleiten jetzt über den Rand des Bildschirms.",
+                Ui.Post(() => _trayIcon?.ShowNotification(F("{0} ist verbunden", "{0} is connected", link.Name),
+                    T("Maus und Tastatur gleiten jetzt über den Rand des Bildschirms.", "Mouse and keyboard now glide over the edge of the screen."),
                     navigate: window => window.ShowOverview()));
             }
         };
@@ -211,7 +216,7 @@ public partial class App : Application
         {
             if (SettingsService.Get().NotifyOnConnection && !_isExiting && GlideEngine.IsRunning)
             {
-                Ui.Post(() => _trayIcon?.ShowNotification($"{change.Link.Name} ist nicht mehr verbunden", change.Reason, navigate: window => window.ShowOverview()));
+                Ui.Post(() => _trayIcon?.ShowNotification(F("{0} ist nicht mehr verbunden", "{0} is no longer connected", change.Link.Name), change.Reason, navigate: window => window.ShowOverview()));
             }
         };
         DataEvents.Changed += (_, _) => Task.Run(GlideEngine.RefreshComputers);
@@ -250,12 +255,12 @@ public partial class App : Application
         var what = Pages.TransfersPage.Title(transfer);
         if (transfer.State == TransferState.Failed)
         {
-            _trayIcon?.ShowNotification($"„{what}“ nicht übertragen", transfer.Message ?? "", isWarning: true, navigate: window => window.ShowTransfers());
+            _trayIcon?.ShowNotification(F("„{0}“ nicht übertragen", "“{0}” not transferred", what), transfer.Message ?? "", isWarning: true, navigate: window => window.ShowTransfers());
             return;
         }
 
         var where = transfer.Folder is { } folder ? Pages.TransfersPage.FolderName(folder) : "";
-        _trayIcon?.ShowNotification($"{what} von {transfer.ComputerName}", $"Abgelegt {where} ({Ui.FormatSize(transfer.TotalBytes)}).",
+        _trayIcon?.ShowNotification(F("{0} von {1}", "{0} from {1}", what, transfer.ComputerName), F("Abgelegt {0} ({1}).", "Saved {0} ({1}).", where, Ui.FormatSize(transfer.TotalBytes)),
             navigate: window => window.ShowTransfers());
     }
 
@@ -549,7 +554,8 @@ public partial class App : Application
             return;
         }
 
-        _trayIcon?.ShowNotification("Unerwarteter Fehler", $"{e.Exception.Message} – Details im Protokoll ({AppPaths.LogDirectory}).", isWarning: true);
+        _trayIcon?.ShowNotification(T("Unerwarteter Fehler", "Unexpected error"),
+            F("{0} – Details im Protokoll ({1}).", "{0} – details in the log ({1}).", e.Exception.Message, AppPaths.LogDirectory), isWarning: true);
     }
 }
 

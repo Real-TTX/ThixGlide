@@ -174,7 +174,7 @@ public static class PairingService
         AccessPolicy.EnsureConfigurationEditable();
         if (Take(requestId) is not { } entry)
         {
-            throw new BusinessException("Diese Anfrage ist schon abgelaufen.");
+            throw new BusinessException(T("Diese Anfrage ist schon abgelaufen.", "This request has already expired."));
         }
 
         Trust(entry.Request.Peer, PairingMethod.Request);
@@ -228,7 +228,7 @@ public static class PairingService
     public static void Delete(Guid pairingId)
     {
         AccessPolicy.EnsureConfigurationEditable();
-        var pairing = GlideStore.Find<Pairing>(pairingId) ?? throw new BusinessException("Diese Kopplung gibt es nicht mehr.");
+        var pairing = GlideStore.Find<Pairing>(pairingId) ?? throw new BusinessException(T("Diese Kopplung gibt es nicht mehr.", "This pairing no longer exists."));
         var own = DeviceIdentity.Fingerprint;
         if (pairing.Includes(own))
         {

@@ -106,12 +106,13 @@ internal sealed class TrayIcon : IDisposable
         var status = GlideEngine.Status;
         var settings = SettingsService.Get();
         _menu.State = State;
-        _menu.TooltipText = !settings.IsSharingEnabled ? "Teilen ist ausgeschaltet"
+        _menu.TooltipText = !settings.IsSharingEnabled ? T("Teilen ist ausgeschaltet", "Sharing is off")
             : status.Problem is { } problem ? problem
-            : status.IsPaused ? "Pausiert – nichts gleitet herüber oder hinüber"
-            : status.Mode == GlideMode.Sending ? $"Maus bei {status.ActiveComputerName}"
-            : status.Mode == GlideMode.Receiving ? $"Gesteuert von {status.ActiveComputerName}"
-            : status.Links.Count == 0 ? "Bereit – noch kein Computer verbunden" : $"{Texts.Count(status.Links.Count, "Computer", "Computer")} verbunden";
+            : status.IsPaused ? T("Pausiert – nichts gleitet herüber oder hinüber", "Paused – nothing glides in or out")
+            : status.Mode == GlideMode.Sending ? F("Maus bei {0}", "Mouse on {0}", status.ActiveComputerName)
+            : status.Mode == GlideMode.Receiving ? F("Gesteuert von {0}", "Controlled by {0}", status.ActiveComputerName)
+            : status.Links.Count == 0 ? T("Bereit – noch kein Computer verbunden", "Ready – no computer connected yet")
+            : F("{0} verbunden", "{0} connected", Texts.Count(status.Links.Count, T("Computer", "computer"), T("Computer", "computers")));
         _menu.InstallUpdate = _updateAvailable ? () => _app.ShowMainWindow(window => window.ShowSettings(Pages.SettingsPage.UpdatesTab)) : null;
         _menu.ClearOwn();
         foreach (var link in status.Links.Take(ComputersInMenu))
@@ -128,18 +129,18 @@ internal sealed class TrayIcon : IDisposable
 
         if (status.Mode == GlideMode.Sending)
         {
-            _menu.AddOwn("Maus zurückholen (Strg+Alt+Esc)", GlideEngine.ReturnHome);
+            _menu.AddOwn(T("Maus zurückholen (Strg+Alt+Esc)", "Bring the mouse back (Ctrl+Alt+Esc)"), GlideEngine.ReturnHome);
         }
 
         if (settings.IsSharingEnabled && status.IsRunning)
         {
-            _menu.AddOwn(status.IsPaused ? "Fortsetzen" : "Pausieren", () => GlideEngine.SetPaused(!GlideEngine.IsPaused));
+            _menu.AddOwn(status.IsPaused ? T("Fortsetzen", "Resume") : T("Pausieren", "Pause"), () => GlideEngine.SetPaused(!GlideEngine.IsPaused));
         }
 
         var canPair = settings.IsSharingEnabled && !AccessPolicy.IsConfigurationLocked && !AccessPolicy.IsNetworkDisabled;
-        _menu.AddOwn("Computer koppeln …", () => _app.ShowPairDialog(), enabled: canPair);
-        _menu.AddOwn("Kopplungscode anzeigen …", () => _app.ShowPairingCode(), enabled: canPair);
-        _menu.AddOwn(settings.IsSharingEnabled ? "Teilen ausschalten" : "Teilen einschalten", () => SettingsService.SetSharing(!SettingsService.Get().IsSharingEnabled));
+        _menu.AddOwn(T("Computer koppeln …", "Pair a computer …"), () => _app.ShowPairDialog(), enabled: canPair);
+        _menu.AddOwn(T("Kopplungscode anzeigen …", "Show pairing code …"), () => _app.ShowPairingCode(), enabled: canPair);
+        _menu.AddOwn(settings.IsSharingEnabled ? T("Teilen ausschalten", "Turn sharing off") : T("Teilen einschalten", "Turn sharing on"), () => SettingsService.SetSharing(!SettingsService.Get().IsSharingEnabled));
     }
 
     private static string Short(string text, int length) => text.Length <= length ? text : text[..(length - 1)] + "…";

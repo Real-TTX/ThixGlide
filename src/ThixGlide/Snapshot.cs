@@ -173,10 +173,10 @@ internal static class Snapshot
                 return;
             }
 
-            run.Progress.Report(new MatSetupReport($"Installiere ThixGlide nach {ProgramFolder}", MatSetupStepState.Done));
-            run.Progress.Report(new MatSetupReport("Programmdatei kopiert", MatSetupStepState.Done));
-            run.Progress.Report(new MatSetupReport("Startmenü-Eintrag angelegt", MatSetupStepState.Done));
-            run.Progress.Report(new MatSetupReport("Autostart bei der Windows-Anmeldung eingerichtet", MatSetupStepState.Running, 65));
+            run.Progress.Report(new MatSetupReport(F("Installiere ThixGlide nach {0}", "Installing ThixGlide to {0}", ProgramFolder), MatSetupStepState.Done));
+            run.Progress.Report(new MatSetupReport(T("Programmdatei kopiert", "Program file copied"), MatSetupStepState.Done));
+            run.Progress.Report(new MatSetupReport(T("Startmenü-Eintrag angelegt", "Start menu entry created"), MatSetupStepState.Done));
+            run.Progress.Report(new MatSetupReport(T("Autostart bei der Windows-Anmeldung eingerichtet", "Autostart at the Windows sign-in set up"), MatSetupStepState.Running, 65));
             await hold.Task;
         });
         window.Show();
@@ -311,7 +311,8 @@ internal static class Snapshot
 
     private static void RenderToast(string folder, string theme, SnapshotReport report)
     {
-        var toast = MatNotification.Show("MacBook Air ist verbunden", "Maus und Tastatur gleiten jetzt über den Rand des Bildschirms.");
+        var toast = MatNotification.Show(F("{0} ist verbunden", "{0} is connected", "MacBook Air"),
+            T("Maus und Tastatur gleiten jetzt über den Rand des Bildschirms.", "Mouse and keyboard now glide over the edge of the screen."));
         Settle(toast);
         Save(toast, folder, $"toast-{theme}.png", report);
         toast.Close();
@@ -321,13 +322,13 @@ internal static class Snapshot
     /// <summary>The windows of dragging files: the catcher at the edge (files dragged towards the MacBook) and the badge at the pointer there.</summary>
     private static void RenderDragWindows(string folder, string theme, SnapshotReport report)
     {
-        var catcher = new Drag.CatcherWindow { Text = "3 Dateien bei „MacBook Air“ – dort loslassen" };
+        var catcher = new Drag.CatcherWindow { Text = T("3 Dateien bei „MacBook Air“ – dort loslassen", "3 files on “MacBook Air” – let go there") };
         catcher.Show();
         Settle(catcher, waitLonger: true);
         Save(catcher, folder, $"drag-catcher-{theme}.png", report);
         catcher.Close();
 
-        var badge = new Drag.CarriedBadge { Text = "„Präsentation.key“ von Surface – loslassen zum Ablegen" };
+        var badge = new Drag.CarriedBadge { Text = T("„Präsentation.key“ von Surface – loslassen zum Ablegen", "“Präsentation.key” from Surface – let go to drop") };
         badge.Show();
         Settle(badge, waitLonger: true);
         Save(badge, folder, $"drag-badge-{theme}.png", report);

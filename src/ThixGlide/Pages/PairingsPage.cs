@@ -16,17 +16,17 @@ namespace ThixGlide.Pages;
 /// </summary>
 public sealed class PairingsPage : UserControl, IGlidePage
 {
-    private static readonly string[] Filters = ["Alle", "Mit diesem Computer", "Per Anfrage", "Per Kopplungscode"];
-    private static readonly string[] Sorts = ["Neueste zuerst", "Nach Name"];
+    private static string[] Filters => [T("Alle", "All"), T("Mit diesem Computer", "With this computer"), T("Per Anfrage", "By request"), T("Per Kopplungscode", "By pairing code")];
+    private static string[] Sorts => [T("Neueste zuerst", "Newest first"), T("Nach Name", "By name")];
 
-    private readonly ListToolbar _toolbar = new("Kopplungen suchen", Filters, Sorts);
+    private readonly ListToolbar _toolbar = new(T("Kopplungen suchen", "Search pairings"), Filters, Sorts);
     private readonly DataTable _table;
     private readonly InfoBar _message = new();
     private readonly TextBlock _count = new();
-    private readonly Button _pairButton = PageLayout.Primary("link", "Computer koppeln …");
-    private readonly Button _codeButton = PageLayout.Button("key", "Kopplungscode anzeigen");
+    private readonly Button _pairButton = PageLayout.Primary("link", T("Computer koppeln …", "Pair a computer …"));
+    private readonly Button _codeButton = PageLayout.Button("key", T("Kopplungscode anzeigen", "Show pairing code"));
     private readonly Button _detailsButton = PageLayout.Button("info", "Details");
-    private readonly Button _deleteButton = PageLayout.Delete("Entfernen");
+    private readonly Button _deleteButton = PageLayout.Delete(T("Entfernen", "Remove"));
     private readonly Control _listView;
     private readonly PairingDetails _details = new();
     private IReadOnlyList<Pairing> _pairings = [];
@@ -36,15 +36,16 @@ public sealed class PairingsPage : UserControl, IGlidePage
         this.Use(BackgroundProperty, "Mat.Surface");
         _table = new DataTable(
         [
-            new TableColumn("Computer", new GridLength(3, GridUnitType.Star), row => DataTable.TwoLines(Title((Pairing)row), Fingerprints((Pairing)row), "link")),
-            new TableColumn("Art", new GridLength(150), row => DataTable.Badge(Texts.MethodName(((Pairing)row).Method))),
-            new TableColumn("Erlaubt auf", new GridLength(160), row => DataTable.Text(((Pairing)row).ApprovedOn, muted: true)),
-            new TableColumn("Seit", new GridLength(150), row => DataTable.Text(Ui.FormatDateTime(((Pairing)row).CreateDate), muted: true)),
+            new TableColumn(T("Computer", "Computers"), new GridLength(3, GridUnitType.Star), row => DataTable.TwoLines(Title((Pairing)row), Fingerprints((Pairing)row), "link")),
+            new TableColumn(T("Art", "Type"), new GridLength(150), row => DataTable.Badge(Texts.MethodName(((Pairing)row).Method))),
+            new TableColumn(T("Erlaubt auf", "Allowed on"), new GridLength(160), row => DataTable.Text(((Pairing)row).ApprovedOn, muted: true)),
+            new TableColumn(T("Seit", "Since"), new GridLength(150), row => DataTable.Text(Ui.FormatDateTime(((Pairing)row).CreateDate), muted: true)),
             new TableColumn("Cloud", new GridLength(150), row => DataTable.Text(Texts.CloudState(((Pairing)row).SyncState), muted: true)),
-        ], "Kopplungen")
+        ], T("Kopplungen", "Pairings"))
         {
             KeyOf = row => ((Pairing)row).Id,
-            EmptyText = "Noch keine Kopplungen. Koppel einen Computer mit seiner Adresse – mit seinem Code sofort, ohne Code fragt er einmal nach.",
+            EmptyText = T("Noch keine Kopplungen. Koppel einen Computer mit seiner Adresse – mit seinem Code sofort, ohne Code fragt er einmal nach.",
+                "No pairings yet. Pair a computer with its address – at once with its code; without a code it asks once."),
         };
         _table.SelectionChanged += (_, _) => UpdateActions();
         _table.RowActivated += (_, row) => ShowDetails((Pairing)row);
@@ -131,7 +132,9 @@ public sealed class PairingsPage : UserControl, IGlidePage
             : shown.OrderByDescending(pairing => pairing.CreateDate);
         var list = shown.ToList();
         _table.Items = list.Cast<object>().ToList();
-        _count.Text = list.Count == _pairings.Count ? Texts.Count(_pairings.Count, "Kopplung", "Kopplungen") : $"{list.Count} von {_pairings.Count} Kopplungen";
+        _count.Text = list.Count == _pairings.Count
+            ? Texts.Count(_pairings.Count, T("Kopplung", "pairing"), T("Kopplungen", "pairings"))
+            : F("{0} von {1} Kopplungen", _pairings.Count == 1 ? "{0} of {1} pairing" : "{0} of {1} pairings", list.Count, _pairings.Count);
         UpdateActions();
     }
 
@@ -143,7 +146,7 @@ public sealed class PairingsPage : UserControl, IGlidePage
             await dialog.ShowOverAsync(Ui.WindowOf(this));
             if (dialog.Result is { } computer)
             {
-                _message.Show($"„{computer.Name}“ ist gekoppelt.", InfoSeverity.Success);
+                _message.Show(F("„{0}“ ist gekoppelt.", "“{0}” is paired.", computer.Name), InfoSeverity.Success);
             }
 
             Load();
@@ -160,12 +163,13 @@ public sealed class PairingsPage : UserControl, IGlidePage
         {
             if (Selected() is { } pairing && await PairingDetails.ConfirmDeleteAsync(this, pairing))
             {
-                _message.Show("Die Kopplung ist entfernt.", InfoSeverity.Success);
+                _message.Show(T("Die Kopplung ist entfernt.", "The pairing is removed."), InfoSeverity.Success);
                 Load();
             }
         };
-        return PageLayout.List("Kopplungen",
-            "Welche Computer einander vertrauen. Einmal erlaubt (oder mit dem Kopplungscode bestätigt), gilt eine Kopplung mit MatCloud auf allen Computern deines Kontos – es wird nicht noch einmal gefragt.",
+        return PageLayout.List(T("Kopplungen", "Pairings"),
+            T("Welche Computer einander vertrauen. Einmal erlaubt (oder mit dem Kopplungscode bestätigt), gilt eine Kopplung mit MatCloud auf allen Computern deines Kontos – es wird nicht noch einmal gefragt.",
+                "Which computers trust each other. Once allowed (or confirmed with the pairing code), a pairing applies with MatCloud on all computers of your account – nobody is asked again."),
             _toolbar, _message, _table, new ActionBar { Children = { _pairButton, _codeButton, _detailsButton, _deleteButton } }, _count);
     }
 
@@ -188,7 +192,7 @@ public sealed class PairingDetails : UserControl
     private readonly TextBlock _subtitle = new();
     private readonly InfoBar _message = new();
     private readonly Grid _facts = new() { ColumnDefinitions = new ColumnDefinitions("Auto,*") };
-    private readonly Button _deleteButton = PageLayout.Delete("Entfernen");
+    private readonly Button _deleteButton = PageLayout.Delete(T("Entfernen", "Remove"));
     private Pairing? _pairing;
 
     public PairingDetails()
@@ -200,10 +204,10 @@ public sealed class PairingDetails : UserControl
         {
             if (_pairing is { } pairing && await ConfirmDeleteAsync(this, pairing))
             {
-                Closed?.Invoke(this, "Die Kopplung ist entfernt.");
+                Closed?.Invoke(this, T("Die Kopplung ist entfernt.", "The pairing is removed."));
             }
         };
-        var tabs = new TabControl { ItemsSource = new[] { PageLayout.Tab("Allgemein", new Border { Child = _facts }) } };
+        var tabs = new TabControl { ItemsSource = new[] { PageLayout.Tab(T("Allgemein", "General"),new Border { Child = _facts }) } };
         Content = PageLayout.Form(PageLayout.Header(_title, _subtitle), _message, tabs, new ActionBar { Children = { back, _deleteButton } });
     }
 
@@ -239,22 +243,23 @@ public sealed class PairingDetails : UserControl
             row++;
         }
 
-        Fact("Erster Computer", pairing.FirstName);
-        Fact("Fingerabdruck", DeviceIdentity.ShortFingerprint(pairing.FirstFingerprint), mono: true);
-        Fact("Zweiter Computer", pairing.SecondName);
-        Fact("Fingerabdruck", DeviceIdentity.ShortFingerprint(pairing.SecondFingerprint), mono: true);
-        Fact("Art", pairing.Method == PairingMethod.Code ? "Mit dem Kopplungscode bestätigt" : "Anfrage erlaubt (Vergleichscode)");
-        Fact("Erlaubt auf", pairing.ApprovedOn);
-        Fact("Seit", Ui.FormatDateTime(pairing.CreateDate));
+        Fact(T("Erster Computer", "First computer"), pairing.FirstName);
+        Fact(T("Fingerabdruck", "Fingerprint"), DeviceIdentity.ShortFingerprint(pairing.FirstFingerprint), mono: true);
+        Fact(T("Zweiter Computer", "Second computer"), pairing.SecondName);
+        Fact(T("Fingerabdruck", "Fingerprint"), DeviceIdentity.ShortFingerprint(pairing.SecondFingerprint), mono: true);
+        Fact(T("Art", "Type"), pairing.Method == PairingMethod.Code ? T("Mit dem Kopplungscode bestätigt", "Confirmed with the pairing code") : T("Anfrage erlaubt (Vergleichscode)", "Request allowed (comparison code)"));
+        Fact(T("Erlaubt auf", "Allowed on"), pairing.ApprovedOn);
+        Fact(T("Seit", "Since"), Ui.FormatDateTime(pairing.CreateDate));
         _deleteButton.IsEnabled = !AccessPolicy.IsConfigurationLocked;
     }
 
     /// <summary>Asks and removes a pairing; true when it is gone.</summary>
     public static async Task<bool> ConfirmDeleteAsync(Control owner, Pairing pairing)
     {
-        if (!await ConfirmDialog.AskAsync(Ui.WindowOf(owner), "Kopplung entfernen?",
-                $"„{pairing.FirstName}“ und „{pairing.SecondName}“ vertrauen einander danach nicht mehr – auf allen Computern der Cloud. Die nächste Verbindung fragt wieder nach.",
-                "Entfernen", isDestructive: true))
+        if (!await ConfirmDialog.AskAsync(Ui.WindowOf(owner), T("Kopplung entfernen?", "Remove pairing?"),
+                F("„{0}“ und „{1}“ vertrauen einander danach nicht mehr – auf allen Computern der Cloud. Die nächste Verbindung fragt wieder nach.",
+                    "“{0}” and “{1}” no longer trust each other then – on all computers of the cloud. The next connection asks again.", pairing.FirstName, pairing.SecondName),
+                T("Entfernen", "Remove"), isDestructive: true))
         {
             return false;
         }
@@ -266,7 +271,7 @@ public sealed class PairingDetails : UserControl
         }
         catch (BusinessException exception)
         {
-            await ConfirmDialog.ShowMessageAsync(Ui.WindowOf(owner), "Nicht entfernt", exception.Message);
+            await ConfirmDialog.ShowMessageAsync(Ui.WindowOf(owner), T("Nicht entfernt", "Not removed"), exception.Message);
             return false;
         }
     }

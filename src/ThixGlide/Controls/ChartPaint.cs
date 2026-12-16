@@ -24,8 +24,6 @@ internal enum DataEnd
 /// </summary>
 internal static class ChartPaint
 {
-    private static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
-
     /// <summary>The brush of a theme resource (<c>Mat.TextMuted</c>) in the mode of <paramref name="control"/>; null when there is none.</summary>
     public static IBrush? Brush(Control control, string key) =>
         control.TryFindResource(key, control.ActualThemeVariant, out var value) && value is IBrush brush ? brush : null;
@@ -35,7 +33,7 @@ internal static class ChartPaint
 
     /// <summary>A text in the font of the window around <paramref name="control"/>.</summary>
     public static FormattedText Text(Control control, string text, double size, IBrush? brush, FontWeight weight = FontWeight.Normal) =>
-        new(text, German, FlowDirection.LeftToRight, new Typeface(TextElement.GetFontFamily(control), FontStyle.Normal, weight), size, brush);
+        new(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, new Typeface(TextElement.GetFontFamily(control), FontStyle.Normal, weight), size, brush);
 
     /// <summary>The label colour of the palette (near-black or white) with the higher contrast on <paramref name="fill"/>.</summary>
     public static IBrush LabelOn(IBrush? fill)
@@ -98,8 +96,8 @@ internal static class ChartPaint
         return geometry;
     }
 
-    /// <summary>"12.345" (German thousands); "−120" with a real minus.</summary>
-    public static string Number(double value) => value < 0 ? "−" + (-value).ToString("N0", German) : value.ToString("N0", German);
+    /// <summary>"12.345" (the thousands of the culture in force: "12,345" in English); "−120" with a real minus.</summary>
+    public static string Number(double value) => value < 0 ? "−" + (-value).ToString("N0", CultureInfo.CurrentCulture) : value.ToString("N0", CultureInfo.CurrentCulture);
 
     private static void Corner(StreamGeometryContext context, double radius, Point end)
     {

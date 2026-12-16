@@ -34,6 +34,8 @@ internal static class Program
         if (args.Length > 0 && args[0] == ElevationService.HostArgument)
         {
             ThixGlide.Core.Infrastructure.ProblemReports.Install(showMessageBox: false);
+            // the result messages of the job are shown by the program: in its language (the same person's settings; another admin account: the system)
+            MatDesktop.MatLanguage.Apply(SettingsService.Get().Language);
             return args.Length >= 3 && OperatingSystem.IsWindows() ? ElevationService.RunHost(args[1], args[2]) : 2;
         }
 

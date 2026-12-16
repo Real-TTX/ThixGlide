@@ -295,7 +295,7 @@ public static class TransferService
                 Update(transfer.Id, current => current with
                 {
                     State = canceled ? TransferState.Canceled : TransferState.Failed,
-                    Message = canceled ? "Abgebrochen." : Reason(exception, owner.Name),
+                    Message = canceled ? T("Abgebrochen.", "Canceled.") : Reason(exception, owner.Name),
                     EndedAt = AppClock.UtcNow,
                 });
                 Log.Warning($"Files from {owner.Name}: {(canceled ? "canceled" : exception.Message)}");
@@ -392,7 +392,7 @@ public static class TransferService
         {
             if (!GlideEngine.SendMessage(owner.ComputerId, GlideMessage.Wanted(offerId)))
             {
-                throw new GlideConnectionException($"„{owner.Name}“ ist nicht mehr verbunden.");
+                throw new GlideConnectionException(F("„{0}“ ist nicht mehr verbunden.", "“{0}” is no longer connected.", owner.Name));
             }
 
             return await delivery.Arrived.Task.WaitAsync(TimeSpan.FromSeconds(20), token);
@@ -438,7 +438,7 @@ public static class TransferService
                     var read = await file.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, left)), stop.Token);
                     if (read == 0)
                     {
-                        throw new IOException($"„{Path.GetFileName(entry.FullPath)}“ wurde beim Lesen kürzer.");
+                        throw new IOException(F("„{0}“ wurde beim Lesen kürzer.", "“{0}” got shorter while it was read.", Path.GetFileName(entry.FullPath)));
                     }
 
                     await frames.WriteAsync(read == buffer.Length ? buffer : buffer[..read], stop.Token);
@@ -463,7 +463,7 @@ public static class TransferService
             Update(transfer.Id, current => current with
             {
                 State = canceled ? TransferState.Canceled : TransferState.Failed,
-                Message = canceled ? "Abgebrochen." : Reason(exception, peer.Name),
+                Message = canceled ? T("Abgebrochen.", "Canceled.") : Reason(exception, peer.Name),
                 EndedAt = AppClock.UtcNow,
             });
             if (!canceled)
@@ -491,7 +491,7 @@ public static class TransferService
         var summary = await frames.ReadJsonAsync<TransferSummary>(silence.Token);
         if (!summary.Ok)
         {
-            throw new GlideConnectionException(summary.Message.Length > 0 ? summary.Message : "Die Gegenseite hat die Dateien nicht geschickt.");
+            throw new GlideConnectionException(summary.Message.Length > 0 ? summary.Message : T("Die Gegenseite hat die Dateien nicht geschickt.", "The other computer did not send the files."));
         }
 
         Update(transferId, current => current with { State = TransferState.Running, FileCount = summary.Count, TotalBytes = summary.Size });
@@ -513,7 +513,7 @@ public static class TransferService
 
             if (++entries > MaxEntries || entry.Size < 0)
             {
-                throw new GlideConnectionException("Die Gegenseite schickt mehr als angekündigt.");
+                throw new GlideConnectionException(T("Die Gegenseite schickt mehr als angekündigt.", "The other computer is sending more than it announced."));
             }
 
             var target = Target(root, entry.Path, tops, arrived);
@@ -544,7 +544,7 @@ public static class TransferService
                     var chunk = await frames.ReadAsync(silence.Token);
                     if (chunk.Length == 0 || chunk.Length > left)
                     {
-                        throw new GlideConnectionException("Die Gegenseite schickt mehr als angekündigt.");
+                        throw new GlideConnectionException(T("Die Gegenseite schickt mehr als angekündigt.", "The other computer is sending more than it announced."));
                     }
 
                     if (file is not null)
@@ -761,9 +761,9 @@ public static class TransferService
     private static string Reason(Exception exception, string computer) => exception switch
     {
         GlideConnectionException glide => glide.Message,
-        UnauthorizedAccessException => "Keine Berechtigung, die Dateien dort abzulegen oder zu lesen.",
-        TimeoutException or OperationCanceledException => $"„{computer}“ antwortet nicht mehr.",
-        SocketException or EndOfStreamException => $"Die Verbindung zu „{computer}“ wurde unterbrochen.",
+        UnauthorizedAccessException => T("Keine Berechtigung, die Dateien dort abzulegen oder zu lesen.", "No permission to put the files there or to read them."),
+        TimeoutException or OperationCanceledException => F("„{0}“ antwortet nicht mehr.", "“{0}” is not answering anymore.", computer),
+        SocketException or EndOfStreamException => F("Die Verbindung zu „{0}“ wurde unterbrochen.", "The connection to “{0}” was interrupted.", computer),
         IOException io => io.Message,
         _ => exception.Message,
     };

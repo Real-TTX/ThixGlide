@@ -98,7 +98,7 @@ public sealed class FrameStream(Stream stream) : IDisposable
         var length = BinaryPrimitives.ReadInt32BigEndian(header);
         if (length < 0 || length > GlideProtocol.MaxFrameLength + 16)
         {
-            throw new GlideConnectionException("Die Gegenseite sendet keine ThixGlide-Daten.");
+            throw new GlideConnectionException(T("Die Gegenseite sendet keine ThixGlide-Daten.", "The other computer is not sending ThixGlide data."));
         }
 
         var body = new byte[length];
@@ -110,7 +110,7 @@ public sealed class FrameStream(Stream stream) : IDisposable
 
         if (length < 16)
         {
-            throw new GlideConnectionException("Ein verschlüsseltes Paket war beschädigt.");
+            throw new GlideConnectionException(T("Ein verschlüsseltes Paket war beschädigt.", "An encrypted packet was damaged."));
         }
 
         var plain = new byte[length - 16];
@@ -120,7 +120,7 @@ public sealed class FrameStream(Stream stream) : IDisposable
         }
         catch (CryptographicException)
         {
-            throw new GlideConnectionException("Ein verschlüsseltes Paket war verändert – die Verbindung wurde getrennt.");
+            throw new GlideConnectionException(T("Ein verschlüsseltes Paket war verändert – die Verbindung wurde getrennt.", "An encrypted packet was altered – the connection was closed."));
         }
 
         return plain;
@@ -134,11 +134,11 @@ public sealed class FrameStream(Stream stream) : IDisposable
         var bytes = await ReadAsync(cancellationToken);
         try
         {
-            return JsonSerializer.Deserialize<T>(bytes, GlideProtocol.Json) ?? throw new GlideConnectionException("Die Gegenseite sendet keine ThixGlide-Daten.");
+            return JsonSerializer.Deserialize<T>(bytes, GlideProtocol.Json) ?? throw new GlideConnectionException(CoreLanguage.T("Die Gegenseite sendet keine ThixGlide-Daten.", "The other computer is not sending ThixGlide data."));
         }
         catch (JsonException)
         {
-            throw new GlideConnectionException("Die Gegenseite sendet keine ThixGlide-Daten.");
+            throw new GlideConnectionException(CoreLanguage.T("Die Gegenseite sendet keine ThixGlide-Daten.", "The other computer is not sending ThixGlide data."));
         }
     }
 
@@ -221,13 +221,13 @@ public static class GlideHandshake
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
-                throw new GlideConnectionException($"„{peer.Name}“ hat die Anfrage nicht rechtzeitig beantwortet.", isRefused: true);
+                throw new GlideConnectionException(F("„{0}“ hat die Anfrage nicht rechtzeitig beantwortet.", "“{0}” did not answer the request in time.", peer.Name), isRefused: true);
             }
         }
 
         if (verdict.Outcome != VerdictOutcome.Accepted)
         {
-            throw new GlideConnectionException(verdict.Message.Length > 0 ? verdict.Message : $"„{peer.Name}“ hat die Verbindung abgelehnt.", isRefused: true);
+            throw new GlideConnectionException(verdict.Message.Length > 0 ? verdict.Message : F("„{0}“ hat die Verbindung abgelehnt.", "“{0}” refused the connection.", peer.Name), isRefused: true);
         }
 
         var codeProven = false;
@@ -235,7 +235,7 @@ public static class GlideHandshake
         {
             if (proof.CodeProof is not { } answer || !Matches(answer, GlideProtocol.CodeProof(code, transcript, isCaller: false)))
             {
-                throw new GlideConnectionException($"„{peer.Name}“ konnte den Kopplungscode nicht bestätigen.", isRefused: true);
+                throw new GlideConnectionException(F("„{0}“ konnte den Kopplungscode nicht bestätigen.", "“{0}” could not confirm the pairing code.", peer.Name), isRefused: true);
             }
 
             codeProven = true;
@@ -313,17 +313,18 @@ public static class GlideHandshake
 
         if (hello is null || hello.ComputerId == Guid.Empty || hello.PublicKey.Length == 0 || hello.SessionKey.Length == 0)
         {
-            throw new GlideConnectionException("Unter dieser Adresse antwortet kein ThixGlide.");
+            throw new GlideConnectionException(T("Unter dieser Adresse antwortet kein ThixGlide.", "No ThixGlide answers at this address."));
         }
 
         if (hello.Version != GlideProtocol.Version)
         {
-            throw new GlideConnectionException($"„{hello.Name}“ hat eine andere ThixGlide-Version – bitte beide Computer aktualisieren.");
+            throw new GlideConnectionException(F("„{0}“ hat eine andere ThixGlide-Version – bitte beide Computer aktualisieren.",
+                "“{0}” has a different ThixGlide version – please update both computers.", hello.Name));
         }
 
         if (hello.ComputerId == myId)
         {
-            throw new GlideConnectionException("Das ist dieser Computer selbst.");
+            throw new GlideConnectionException(T("Das ist dieser Computer selbst.", "That is this computer itself."));
         }
 
         return hello;
@@ -342,7 +343,7 @@ public static class GlideHandshake
         }
         catch (Exception exception) when (exception is FormatException or CryptographicException)
         {
-            throw new GlideConnectionException("Der Schlüssel der Gegenseite ist ungültig.");
+            throw new GlideConnectionException(T("Der Schlüssel der Gegenseite ist ungültig.", "The key of the other computer is not valid."));
         }
     }
 
@@ -360,7 +361,8 @@ public static class GlideHandshake
 
         if (!DeviceIdentity.Verify(peer.PublicKey, GlideProtocol.SignedPart(transcript, isCaller), signature))
         {
-            throw new GlideConnectionException($"„{peer.Name}“ konnte nicht beweisen, dass es der Computer mit diesem Schlüssel ist.");
+            throw new GlideConnectionException(F("„{0}“ konnte nicht beweisen, dass es der Computer mit diesem Schlüssel ist.",
+                "“{0}” could not prove that it is the computer with this key.", peer.Name));
         }
     }
 
@@ -649,7 +651,7 @@ public sealed class GlideLink : IDisposable
         Closed?.Invoke(this, reason);
     }
 
-    public void Dispose() => Close("Beendet");
+    public void Dispose() => Close(T("Beendet", "Ended"));
 
     // ---- Sending moves ------------------------------------------------------------------------------------------------
 
@@ -835,7 +837,7 @@ public sealed class GlideLink : IDisposable
         }
         catch (Exception exception) when (exception is IOException or OperationCanceledException or ObjectDisposedException or SocketException or InvalidOperationException)
         {
-            Close("Die Verbindung wurde unterbrochen.");
+            Close(T("Die Verbindung wurde unterbrochen.", "The connection was interrupted."));
         }
     }
 
@@ -887,7 +889,7 @@ public sealed class GlideLink : IDisposable
 
                         continue;
                     case MessageKind.Bye:
-                        Close($"„{Peer.Name}“ hat die Verbindung beendet.");
+                        Close(F("„{0}“ hat die Verbindung beendet.", "“{0}” ended the connection.", Peer.Name));
                         return;
                     case MessageKind.MoveTotal:
                         lock (_receiveGate)
@@ -915,7 +917,7 @@ public sealed class GlideLink : IDisposable
         catch (Exception exception) when (exception is IOException or OperationCanceledException or ObjectDisposedException or SocketException
                                               or EndOfStreamException or GlideConnectionException or InvalidOperationException)
         {
-            Close(exception is GlideConnectionException glide ? glide.Message : "Die Verbindung wurde unterbrochen.");
+            Close(exception is GlideConnectionException glide ? glide.Message : T("Die Verbindung wurde unterbrochen.", "The connection was interrupted."));
         }
     }
 
@@ -942,7 +944,7 @@ public sealed class GlideLink : IDisposable
                 await Task.Delay(TimeSpan.FromSeconds(3), _stop.Token);
                 if (Environment.TickCount64 - Interlocked.Read(ref _lastReceived) > 10_000)
                 {
-                    Close($"„{Peer.Name}“ antwortet nicht mehr.");
+                    Close(F("„{0}“ antwortet nicht mehr.", "“{0}” is not answering anymore.", Peer.Name));
                     return;
                 }
 

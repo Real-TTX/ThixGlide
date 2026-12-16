@@ -26,9 +26,11 @@ public sealed class WindowsInput : IInputPlatform
     /// The problem of a remote desktop session (RDP): its pointer is drawn by the remote desktop client at that client's own mouse, and the client
     /// reports that mouse back – the pointer a glide moves is not to be seen there, and the reported mouse gives it back at once.
     /// </summary>
-    public const string RemoteSessionProblem =
+    public static string RemoteSessionProblem => T(
         "ThixGlide läuft in einer Remotedesktop-Sitzung – dort ist der Zeiger eines anderen Computers nicht zu sehen. " +
-        "Bitte am Bildschirm dieses Computers anmelden und ThixGlide dort starten.";
+        "Bitte am Bildschirm dieses Computers anmelden und ThixGlide dort starten.",
+        "ThixGlide is running in a remote desktop session – the pointer of another computer cannot be seen there. " +
+        "Please sign in at the screen of this computer and start ThixGlide there.");
 
     /// <summary>A hook callback that takes longer is in the log: Windows passes the event on after LowLevelHooksTimeout (and removes a slow hook).</summary>
     private const long SlowHookMilliseconds = 100;
@@ -317,7 +319,7 @@ public sealed class WindowsInput : IInputPlatform
         _keyboardHook = SetWindowsHookEx(13, _keyboardProc, module, 0);
         if (_mouseHook == IntPtr.Zero || _keyboardHook == IntPtr.Zero)
         {
-            Problem = $"Windows hat die Eingabe nicht freigegeben ({new Win32Exception(Marshal.GetLastWin32Error()).Message}).";
+            Problem = F("Windows hat die Eingabe nicht freigegeben ({0}).", "Windows did not grant access to the input ({0}).", new Win32Exception(Marshal.GetLastWin32Error()).Message);
             Log.Warning($"Input hooks: {Problem}");
             Unhook();
             started.Set();

@@ -43,7 +43,7 @@ public sealed class ArrangementView : Border
             VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
             Content = _canvas,
         };
-        AutomationProperties.SetName(this, "Anordnung der Computer");
+        AutomationProperties.SetName(this, T("Anordnung der Computer", "Arrangement of the computers"));
     }
 
     /// <summary>A tile was dropped on another place: the computer and its new column / row.</summary>
@@ -142,7 +142,7 @@ public sealed class ArrangementView : Border
                 var top = (computer.Row - _origin.Row) * (TileHeight + Gap);
                 Canvas.SetLeft(bridge, edge == ScreenEdge.Right ? left + TileWidth - 4 : left + TileWidth / 2 - 13);
                 Canvas.SetTop(bridge, edge == ScreenEdge.Right ? top + TileHeight / 2 - 13 : top + TileHeight - 4);
-                ToolTip.SetTip(bridge, live ? $"Die Maus gleitet zwischen „{computer.Name}“ und „{neighbor.Name}“" : "Noch nicht verbunden");
+                ToolTip.SetTip(bridge, live ? F("Die Maus gleitet zwischen „{0}“ und „{1}“", "The mouse glides between “{0}” and “{1}”", computer.Name, neighbor.Name) : T("Noch nicht verbunden", "Not connected yet"));
                 _canvas.Children.Add(bridge);
             }
         }
@@ -313,18 +313,18 @@ public sealed class ArrangementView : Border
         lines.Add(where);
         if (isSelf)
         {
-            lines.Add(_status.IsPaused ? "Pausiert: nichts gleitet herüber oder hinüber" : "Dieser Computer");
+            lines.Add(_status.IsPaused ? T("Pausiert: nichts gleitet herüber oder hinüber", "Paused: nothing glides in or out") : T("Dieser Computer", "This computer"));
         }
         else
         {
-            lines.Add(!computer.HasKey ? "Noch nicht gekoppelt" : PairingService.IsTrusted(computer.Fingerprint) ? "Gekoppelt" : "Nicht gekoppelt");
+            lines.Add(!computer.HasKey ? T("Noch nicht gekoppelt", "Not paired yet") : PairingService.IsTrusted(computer.Fingerprint) ? T("Gekoppelt", "Paired") : T("Nicht gekoppelt", "Not paired"));
             if (link?.RoundTrip is { } roundTrip)
             {
-                lines.Add($"Antwortzeit {roundTrip:0} ms");
+                lines.Add(F("Antwortzeit {0:0} ms", "Response time {0:0} ms", roundTrip));
             }
 
-            var along = new[] { computer.ShareClipboard ? "Zwischenablage" : "", computer.ShareFiles ? "Dateien" : "" }.Where(part => part.Length > 0).ToList();
-            lines.Add(along.Count > 0 ? $"Geht mit: {string.Join(", ", along)}" : "Nur Maus und Tastatur");
+            var along = new[] { computer.ShareClipboard ? T("Zwischenablage", "Clipboard") : "", computer.ShareFiles ? T("Dateien", "Files") : "" }.Where(part => part.Length > 0).ToList();
+            lines.Add(along.Count > 0 ? F("Geht mit: {0}", "Goes along: {0}", string.Join(", ", along)) : T("Nur Maus und Tastatur", "Only mouse and keyboard"));
         }
 
         var panel = new StackPanel
@@ -354,7 +354,7 @@ public sealed class ArrangementView : Border
 
         if (!IsReadOnly)
         {
-            panel.Children.Add(new TextBlock { Text = "Ziehen zum Verschieben · Doppelklick öffnet · Rechtsklick für mehr", TextWrapping = TextWrapping.Wrap, FontSize = MatTokens.Type.FsXs, Margin = new Thickness(0, 4, 0, 0) }
+            panel.Children.Add(new TextBlock { Text = T("Ziehen zum Verschieben · Doppelklick öffnet · Rechtsklick für mehr", "Drag to move · double-click opens · right-click for more"), TextWrapping = TextWrapping.Wrap, FontSize = MatTokens.Type.FsXs, Margin = new Thickness(0, 4, 0, 0) }
                 .Use(TextBlock.ForegroundProperty, "Mat.TextMuted"));
         }
 
@@ -368,13 +368,13 @@ public sealed class ArrangementView : Border
         var canPair = !IsReadOnly && SettingsService.Get().IsSharingEnabled && !AccessPolicy.IsNetworkDisabled;
         if (isSelf)
         {
-            menu.Items.Add(Item("key", "Kopplungscode anzeigen", canPair, () => CodeRequested?.Invoke(this, EventArgs.Empty)));
+            menu.Items.Add(Item("key", T("Kopplungscode anzeigen", "Show pairing code"), canPair, () => CodeRequested?.Invoke(this, EventArgs.Empty)));
         }
         else if (!PairingService.IsTrusted(computer.Fingerprint))
         {
             var reachable = canPair && computer.Addresses.Count > 0;
-            menu.Items.Add(Item("link", "Kopplung anfordern", reachable, () => PairRequested?.Invoke(this, (computer, false))));
-            menu.Items.Add(Item("key", "Mit Kopplungscode koppeln …", reachable, () => PairRequested?.Invoke(this, (computer, true))));
+            menu.Items.Add(Item("link", T("Kopplung anfordern", "Request pairing"), reachable, () => PairRequested?.Invoke(this, (computer, false))));
+            menu.Items.Add(Item("key", T("Mit Kopplungscode koppeln …", "Pair with a pairing code …"), reachable, () => PairRequested?.Invoke(this, (computer, true))));
         }
 
         if (menu.Items.Count > 0)
@@ -382,7 +382,7 @@ public sealed class ArrangementView : Border
             menu.Items.Add(new Separator());
         }
 
-        menu.Items.Add(Item("edit", "Öffnen", true, () => Activated?.Invoke(this, computer)));
+        menu.Items.Add(Item("edit", T("Öffnen", "Open"), true, () => Activated?.Invoke(this, computer)));
         return menu;
     }
 

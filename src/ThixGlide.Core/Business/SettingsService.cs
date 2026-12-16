@@ -112,27 +112,30 @@ public static class SettingsService
     {
         if (!Enum.IsDefined(settings.Theme) || !Enum.IsDefined(settings.SwitchKey))
         {
-            throw new BusinessException("Diese Auswahl gibt es nicht.");
+            throw new BusinessException(T("Diese Auswahl gibt es nicht.", "This choice does not exist."));
         }
 
         if (settings.Port is < MinPort or > MaxPort)
         {
-            throw new BusinessException($"Der Port liegt zwischen {MinPort} und {MaxPort} (der nächste dient der Suche im Netzwerk).", nameof(AppSettings.Port));
+            throw new BusinessException(F("Der Port liegt zwischen {0} und {1} (der nächste dient der Suche im Netzwerk).",
+                "The port is between {0} and {1} (the next one is used to find computers in the network).", MinPort, MaxPort), nameof(AppSettings.Port));
         }
 
         if (settings.SwitchDelayMilliseconds is < 0 or > MaxSwitchDelay)
         {
-            throw new BusinessException($"Die Verzögerung liegt zwischen 0 und {MaxSwitchDelay} Millisekunden.", nameof(AppSettings.SwitchDelayMilliseconds));
+            throw new BusinessException(F("Die Verzögerung liegt zwischen 0 und {0} Millisekunden.", "The delay is between 0 and {0} milliseconds.", MaxSwitchDelay),
+                nameof(AppSettings.SwitchDelayMilliseconds));
         }
 
         if (settings.CornerSize is < 0 or > MaxCornerSize)
         {
-            throw new BusinessException($"Die Ecken sind zwischen 0 und {MaxCornerSize} Pixel groß.", nameof(AppSettings.CornerSize));
+            throw new BusinessException(F("Die Ecken sind zwischen 0 und {0} Pixel groß.", "The corners are between 0 and {0} pixels in size.", MaxCornerSize), nameof(AppSettings.CornerSize));
         }
 
         if (settings.ComputerName.Length > MaxComputerNameLength)
         {
-            throw new BusinessException($"Der Name ist zu lang (höchstens {MaxComputerNameLength} Zeichen).", nameof(AppSettings.ComputerName));
+            throw new BusinessException(F("Der Name ist zu lang (höchstens {0} Zeichen).", "The name is too long (at most {0} characters).", MaxComputerNameLength),
+                nameof(AppSettings.ComputerName));
         }
     }
 }

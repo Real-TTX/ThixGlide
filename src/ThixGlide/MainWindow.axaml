@@ -17,7 +17,7 @@
         </TextBlock>
       </mat:MatTitleBar.WordMark>
       <mat:MatTitleBar.Center>
-        <Button x:Name="StatusButton" Theme="{StaticResource MatButton.Ghost}" HorizontalAlignment="Center" AutomationProperties.Name="Teilen">
+        <Button x:Name="StatusButton" Theme="{StaticResource MatButton.Ghost}" HorizontalAlignment="Center" AutomationProperties.Name="{mat:T Teilen, Sharing}">
           <StackPanel Orientation="Horizontal" Spacing="10">
             <mat:MatIcon x:Name="StatusIcon" Icon="arrow-up" Size="16" VerticalAlignment="Center" />
             <TextBlock x:Name="StatusText" VerticalAlignment="Center" FontWeight="SemiBold" MaxWidth="420" TextTrimming="CharacterEllipsis" />

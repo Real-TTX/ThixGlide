@@ -53,11 +53,11 @@ public partial class MainWindow : MatWindow
         };
 
         var command = Ui.CommandKey.Name;
-        _navOverview = new MatNavItem("dashboard", "Übersicht", $"{command}+1");
-        _navComputers = new MatNavItem("monitor", "Computer", $"{command}+2");
-        _navPairings = new MatNavItem("link", "Kopplungen", $"{command}+3");
-        _navTransfers = new MatNavItem("download", "Übertragungen", $"{command}+4");
-        _navSettings = new MatNavItem("settings", "Einstellungen", $"{command}+,");
+        _navOverview = new MatNavItem("dashboard", T("Übersicht", "Overview"), $"{command}+1");
+        _navComputers = new MatNavItem("monitor", T("Computer", "Computers"), $"{command}+2");
+        _navPairings = new MatNavItem("link", T("Kopplungen", "Pairings"), $"{command}+3");
+        _navTransfers = new MatNavItem("download", T("Übertragungen", "Transfers"), $"{command}+4");
+        _navSettings = new MatNavItem("settings", T("Einstellungen", "Settings"), $"{command}+,");
         Sidebar.Items.AddRange([_navOverview, _navComputers, _navPairings, _navTransfers]);
         Sidebar.Settings = _navSettings;
         Sidebar.Version = AppInfo.Version;
@@ -317,14 +317,16 @@ public partial class MainWindow : MatWindow
     {
         var status = GlideEngine.Status;
         var sharing = SettingsService.Get().IsSharingEnabled;
-        var connected = status.Links.Count == 0 ? "niemand verbunden" : $"{status.Links.Count} verbunden";
+        var connected = status.Links.Count == 0 ? T("niemand verbunden", "no one connected") : F("{0} verbunden", "{0} connected", status.Links.Count);
         (StatusIcon.Icon, StatusText.Text, var tip, var name) = status.Mode switch
         {
-            GlideMode.Sending => ("home", $"Maus bei {status.ActiveComputerName} – zurückholen", "Maus und Tastatur zurück auf diesen Computer (Strg+Alt+Esc)", "Maus zurückholen"),
-            GlideMode.Receiving => ("arrow-up", $"Gesteuert von {status.ActiveComputerName}", $"Pausieren: die Maus von {status.ActiveComputerName} geht zurück, nichts gleitet mehr", "Pausieren"),
-            _ when !sharing => ("power", "Teilen aus – einschalten", "Maus und Tastatur wieder mit den anderen Computern teilen", "Teilen einschalten"),
-            _ when status.IsPaused => ("play", $"Pausiert · {connected} – fortsetzen", "Fortsetzen: die Maus gleitet wieder über den Rand", "Fortsetzen"),
-            _ => ("arrow-up", $"Maus hier · {connected}", "Pausieren: nichts gleitet herüber oder hinüber (die Verbindungen bleiben)", "Pausieren"),
+            GlideMode.Sending => ("home", F("Maus bei {0} – zurückholen", "Mouse on {0} – bring it back", status.ActiveComputerName),
+                T("Maus und Tastatur zurück auf diesen Computer (Strg+Alt+Esc)", "Mouse and keyboard back to this computer (Ctrl+Alt+Esc)"), T("Maus zurückholen", "Bring the mouse back")),
+            GlideMode.Receiving => ("arrow-up", F("Gesteuert von {0}", "Controlled by {0}", status.ActiveComputerName),
+                F("Pausieren: die Maus von {0} geht zurück, nichts gleitet mehr", "Pause: the mouse of {0} goes back, nothing glides anymore", status.ActiveComputerName), T("Pausieren", "Pause")),
+            _ when !sharing => ("power", T("Teilen aus – einschalten", "Sharing off – turn it on"), T("Maus und Tastatur wieder mit den anderen Computern teilen", "Share mouse and keyboard with the other computers again"), T("Teilen einschalten", "Turn sharing on")),
+            _ when status.IsPaused => ("play", F("Pausiert · {0} – fortsetzen", "Paused · {0} – resume", connected), T("Fortsetzen: die Maus gleitet wieder über den Rand", "Resume: the mouse glides over the edge again"), T("Fortsetzen", "Resume")),
+            _ => ("arrow-up", F("Maus hier · {0}", "Mouse here · {0}", connected), T("Pausieren: nichts gleitet herüber oder hinüber (die Verbindungen bleiben)", "Pause: nothing glides in or out (the connections stay)"), T("Pausieren", "Pause")),
         };
         ToolTip.SetTip(StatusButton, tip);
         AutomationProperties.SetName(StatusButton, name);
@@ -379,12 +381,12 @@ public partial class MainWindow : MatWindow
         var status = SyncService.Status;
         (CloudText.Text, var dot) = status.State switch
         {
-            CloudState.Online => ($"Synchronisiert · {cloud.UserName}", "Mat.Success"),
-            CloudState.Syncing => ("Synchronisiere …", "Mat.Accent"),
-            CloudState.Connecting => ("Verbinde …", "Mat.Accent"),
-            CloudState.Offline => ("Cloud nicht erreichbar", "Mat.Warning"),
-            CloudState.SignedOut => ("Abgemeldet – neu anmelden", "Mat.Danger"),
-            _ => cloud.IsConnected ? ("Cloud verbunden", "Mat.Success") : ("Mit MatCloud verbinden", (string?)null),
+            CloudState.Online => (F("Synchronisiert · {0}", "Synced · {0}", cloud.UserName), "Mat.Success"),
+            CloudState.Syncing => (T("Synchronisiere …", "Syncing …"), "Mat.Accent"),
+            CloudState.Connecting => (T("Verbinde …", "Connecting …"), "Mat.Accent"),
+            CloudState.Offline => (T("Cloud nicht erreichbar", "Cloud not reachable"), "Mat.Warning"),
+            CloudState.SignedOut => (T("Abgemeldet – neu anmelden", "Signed out – sign in again"), "Mat.Danger"),
+            _ => cloud.IsConnected ? (T("Cloud verbunden", "Cloud connected"), "Mat.Success") : (T("Mit MatCloud verbinden", "Connect to MatCloud"), (string?)null),
         };
         CloudDot.IsVisible = dot is not null;
         if (dot is not null)
@@ -392,7 +394,7 @@ public partial class MainWindow : MatWindow
             CloudDot.Use(Shape.FillProperty, dot);
         }
 
-        var tip = status.LastSync is { } last ? $"{status.Message} (zuletzt {last:HH:mm:ss})" : status.Message;
+        var tip = status.LastSync is { } last ? F("{0} (zuletzt {1:T})", "{0} (last {1:T})", status.Message, last) : status.Message;
         ToolTip.SetTip(CloudStatus, IsSidebarCollapsed ? $"{CloudText.Text}\n{tip}" : tip);
         AutomationProperties.SetName(CloudStatus, CloudText.Text);
     }

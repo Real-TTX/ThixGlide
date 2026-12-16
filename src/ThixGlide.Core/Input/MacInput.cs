@@ -142,7 +142,8 @@ public sealed class MacInput : IInputPlatform
         _sink = sink;
         if (!AXIsProcessTrusted())
         {
-            Problem = "ThixGlide braucht die Erlaubnis „Bedienungshilfen“ (Systemeinstellungen › Datenschutz & Sicherheit › Bedienungshilfen).";
+            Problem = T("ThixGlide braucht die Erlaubnis „Bedienungshilfen“ (Systemeinstellungen › Datenschutz & Sicherheit › Bedienungshilfen).",
+                "ThixGlide needs the permission “Accessibility” (System Settings › Privacy & Security › Accessibility).");
             Log.Warning("Input: the permission Accessibility is missing");
             return false;
         }
@@ -372,7 +373,8 @@ public sealed class MacInput : IInputPlatform
         _tap = CGEventTapCreate(1, 0, 0, mask, _callback, IntPtr.Zero);
         if (_tap == IntPtr.Zero)
         {
-            Problem = "macOS hat die Eingabe nicht freigegeben – bitte „Bedienungshilfen“ für ThixGlide erlauben und ThixGlide neu starten.";
+            Problem = T("macOS hat die Eingabe nicht freigegeben – bitte „Bedienungshilfen“ für ThixGlide erlauben und ThixGlide neu starten.",
+                "macOS did not grant access to the input – please allow “Accessibility” for ThixGlide and restart ThixGlide.");
             Log.Warning("Input: CGEventTapCreate refused");
             started.Set();
             return;

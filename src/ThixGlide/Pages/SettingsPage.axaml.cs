@@ -33,6 +33,8 @@ public partial class SettingsPage : UserControl
     public SettingsPage()
     {
         InitializeComponent();
+        PolicyHint.Text = T(@"Administratoren können ThixGlide per Richtlinie einschränken (LockConfiguration, DisableCloud, DisableUpdates, DisableNetwork) – unter Windows in HKLM\SOFTWARE\Policies\ThixGlide, unter macOS per Konfigurationsprofil info.schmoldt.thixglide.",
+            @"Administrators can restrict ThixGlide by policy (LockConfiguration, DisableCloud, DisableUpdates, DisableNetwork) – on Windows in HKLM\SOFTWARE\Policies\ThixGlide, on macOS with the configuration profile info.schmoldt.thixglide.");
         AutostartSwitch.IsCheckedChanged += (_, _) => Apply(() =>
         {
             if (AutostartSwitch.IsChecked == true)
@@ -63,7 +65,7 @@ public partial class SettingsPage : UserControl
         HidePointerSwitch.IsCheckedChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { HidePointerWhileAway = HidePointerSwitch.IsChecked == true }));
         DelayBox.ValueChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { SwitchDelayMilliseconds = (int)(DelayBox.Value ?? 0) }));
         CornerBox.ValueChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { CornerSize = (int)(CornerBox.Value ?? 0) }));
-        SwitchKeyChoice.ItemsSource = new[] { "Ohne Taste", Texts.SwitchKeyName(SwitchKey.Control), Texts.SwitchKeyName(SwitchKey.Alt), Texts.SwitchKeyName(SwitchKey.Shift) };
+        SwitchKeyChoice.ItemsSource = new[] { T("Ohne Taste", "No key"),Texts.SwitchKeyName(SwitchKey.Control), Texts.SwitchKeyName(SwitchKey.Alt), Texts.SwitchKeyName(SwitchKey.Shift) };
         SwitchKeyChoice.SelectionChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { SwitchKey = (SwitchKey)Math.Max(0, SwitchKeyChoice.SelectedIndex) }));
         PortBox.ValueChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { Port = (int)(PortBox.Value ?? GlideProtocol.DefaultPort) }));
         GlideEngine.StatusChanged += (_, _) => Ui.Post(LoadInput);
@@ -130,9 +132,9 @@ public partial class SettingsPage : UserControl
             InstalledVersionText.Text = MatVersion.Value(AppInfo.Version, AppInfo.Channel);
             ChannelText.Text = AppInfo.Channel switch
             {
-                "release" => "Release (Branch main)",
-                "nightly" => "Nightly (Branch dev)",
-                _ => "Lokaler Build – keine Updates",
+                "release" => T("Release (Branch main)", "Release (branch main)"),
+                "nightly" => T("Nightly (Branch dev)", "Nightly (branch dev)"),
+                _ => T("Lokaler Build – keine Updates", "Local build – no updates"),
             };
             LastCheckText.Text = UpdateService.LastCheck is { } last ? Ui.FormatDateTime(last) : "–";
             CheckUpdateButton.IsEnabled = UpdateService.CanUpdate;
@@ -161,7 +163,7 @@ public partial class SettingsPage : UserControl
         }
         else if (!SettingsService.Get().IsSharingEnabled)
         {
-            InputMessage.Show("Teilen ist ausgeschaltet: Maus und Tastatur bleiben auf diesem Computer.", InfoSeverity.Info);
+            InputMessage.Show(T("Teilen ist ausgeschaltet: Maus und Tastatur bleiben auf diesem Computer.", "Sharing is switched off: mouse and keyboard stay on this computer."), InfoSeverity.Info);
         }
         else
         {
@@ -184,10 +186,12 @@ public partial class SettingsPage : UserControl
 
     private void ShowSecureInput(SecureInputStatus status)
     {
-        SecureInputRow.Description = "Windows lässt Programme nicht in die Kennwort-Eingabe tippen. Ein kleiner Dienst (einmal mit Administratorrechten " +
-                                     $"eingerichtet) tippt dort, solange dieser Computer gesperrt ist. {status.Message}";
+        SecureInputRow.Description = F("Windows lässt Programme nicht in die Kennwort-Eingabe tippen. Ein kleiner Dienst (einmal mit Administratorrechten " +
+                                       "eingerichtet) tippt dort, solange dieser Computer gesperrt ist. {0}",
+                                       "Windows does not let programs type into the password field. A small service (set up once with administrator rights) " +
+                                       "types there while this computer is locked. {0}", status.Message);
         SecureInputInstallButton.IsVisible = status.CanInstall || status.CanUpdate;
-        SecureInputInstallLabel.Text = status.CanInstall ? "Einrichten …" : "Aktualisieren …";
+        SecureInputInstallLabel.Text = status.CanInstall ? T("Einrichten …", "Set up …") : T("Aktualisieren …", "Update …");
         SecureInputRemoveButton.IsVisible = status.IsInstalled;
         SecureInputInstallButton.IsEnabled = !AccessPolicy.IsConfigurationLocked;
     }
@@ -225,7 +229,8 @@ public partial class SettingsPage : UserControl
     private void OnPermissionClick(object? sender, RoutedEventArgs e)
     {
         GlideEngine.Input?.RequestPermission();
-        InputMessage.Show("Erlaube ThixGlide in den Systemeinstellungen unter „Bedienungshilfen“ und starte ThixGlide danach neu.", InfoSeverity.Info);
+        InputMessage.Show(T("Erlaube ThixGlide in den Systemeinstellungen unter „Bedienungshilfen“ und starte ThixGlide danach neu.",
+            "Allow ThixGlide in System Settings under “Accessibility” and then restart ThixGlide."), InfoSeverity.Info);
     }
 
     private void LoadCloud()
@@ -237,7 +242,8 @@ public partial class SettingsPage : UserControl
         CloudLogin.IsEnabled = !AccessPolicy.IsCloudDisabled;
         if (AccessPolicy.IsCloudDisabled)
         {
-            CloudMessage.Show("Von deiner Organisation festgelegt: die Cloud-Synchronisierung ist ausgeschaltet (Richtlinie DisableCloud).", InfoSeverity.Warning);
+            CloudMessage.Show(T("Von deiner Organisation festgelegt: die Cloud-Synchronisierung ist ausgeschaltet (Richtlinie DisableCloud).",
+                "Set by your organization: cloud sync is switched off (policy DisableCloud)."), InfoSeverity.Warning);
         }
         else if (status.State == CloudState.SignedOut)
         {
@@ -331,7 +337,8 @@ public partial class SettingsPage : UserControl
             if (await SyncService.ConnectInBrowserAsync(ServerUrlBox.Text ?? "", DeviceNameBox.Text ?? "", start => Ui.Post(() => ShowBrowserCode(start)),
                     Ui.OpenExternal, _browserSignIn.Token))
             {
-                CloudMessage.Show("Verbunden. Deine Computer und Kopplungen werden jetzt mit der Cloud abgeglichen.", InfoSeverity.Success);
+                CloudMessage.Show(T("Verbunden. Deine Computer und Kopplungen werden jetzt mit der Cloud abgeglichen.",
+                    "Connected. Your computers and pairings are now synced with the cloud."), InfoSeverity.Success);
             }
         }
         catch (BusinessException exception)
@@ -407,7 +414,8 @@ public partial class SettingsPage : UserControl
             FormErrors.ShowError(this, null, "");
             await SyncService.ConnectAsync(ServerUrlBox.Text ?? "", UserNameBox.Text ?? "", PasswordBox.Text ?? "", DeviceNameBox.Text ?? "");
             PasswordBox.Text = "";
-            CloudMessage.Show("Verbunden. Deine Computer und Kopplungen werden jetzt mit der Cloud abgeglichen.", InfoSeverity.Success);
+            CloudMessage.Show(T("Verbunden. Deine Computer und Kopplungen werden jetzt mit der Cloud abgeglichen.",
+                "Connected. Your computers and pairings are now synced with the cloud."), InfoSeverity.Success);
         }
         catch (BusinessException exception)
         {
@@ -429,15 +437,16 @@ public partial class SettingsPage : UserControl
 
     private async void OnDisconnectClick(object? sender, RoutedEventArgs e)
     {
-        if (!await ConfirmDialog.AskAsync(Ui.WindowOf(this), "Von der Cloud abmelden?",
-                "Dieser Computer wird aus deinem Cloud-Konto entfernt und gleicht nicht mehr ab. Deine Daten auf diesem Computer bleiben erhalten.",
-                "Abmelden", isDestructive: true))
+        if (!await ConfirmDialog.AskAsync(Ui.WindowOf(this), T("Von der Cloud abmelden?", "Sign out of the cloud?"),
+                T("Dieser Computer wird aus deinem Cloud-Konto entfernt und gleicht nicht mehr ab. Deine Daten auf diesem Computer bleiben erhalten.",
+                    "This computer is removed from your cloud account and no longer syncs. Your data on this computer is kept."),
+                T("Abmelden", "Sign out"), isDestructive: true))
         {
             return;
         }
 
         await SyncService.DisconnectAsync();
-        CloudMessage.Show("Abgemeldet.", InfoSeverity.Info);
+        CloudMessage.Show(T("Abgemeldet.", "Signed out."), InfoSeverity.Info);
         LoadCloud();
     }
 
@@ -487,7 +496,7 @@ public partial class SettingsPage : UserControl
                 Log.Error("Installing the update failed", exception);
             }
 
-            UpdateMessage.Show($"Das Update ist fehlgeschlagen: {exception.Message}", InfoSeverity.Error);
+            UpdateMessage.Show(F("Das Update ist fehlgeschlagen: {0}", "The update failed: {0}", exception.Message), InfoSeverity.Error);
             InstallUpdateButton.IsEnabled = true;
             CheckUpdateButton.IsEnabled = UpdateService.CanUpdate;
             UpdateProgress.IsVisible = false;

@@ -15,15 +15,17 @@ namespace ThixGlide;
 internal static class TrayBehavior
 {
     /// <summary>The words of the option – the same in Einstellungen, the setup and MatLauncher's install dialog.</summary>
-    public const string Title = "Anwendung ins Tray minimieren";
+    public static string Title => T("Anwendung ins Tray minimieren", "Minimize to tray");
 
     /// <summary>The setting as it is stored.</summary>
     public static bool MinimizeToTray => SettingsService.Get().MinimizeToTray;
 
     /// <summary>What the option does on this system.</summary>
     public static string Description => OperatingSystem.IsMacOS()
-        ? "Beim Schließen läuft ThixGlide in der Menüleiste weiter, ohne Symbol im Dock – aus: Schließen beendet ThixGlide"
-        : "Beim Schließen läuft ThixGlide im Infobereich der Taskleiste weiter – aus: kein Symbol dort, Schließen beendet ThixGlide";
+        ? T("Beim Schließen läuft ThixGlide in der Menüleiste weiter, ohne Symbol im Dock – aus: Schließen beendet ThixGlide",
+            "When closed, ThixGlide keeps running in the menu bar, without an icon in the Dock – off: closing quits ThixGlide")
+        : T("Beim Schließen läuft ThixGlide im Infobereich der Taskleiste weiter – aus: kein Symbol dort, Schließen beendet ThixGlide",
+            "When closed, ThixGlide keeps running in the notification area of the taskbar – off: no icon there, closing quits ThixGlide");
 
     /// <summary>Shows or hides the tray icon as the setting says (at start and after every change in Einstellungen).</summary>
     public static void ApplyTrayIcon()

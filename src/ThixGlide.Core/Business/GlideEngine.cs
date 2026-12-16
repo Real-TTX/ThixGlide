@@ -285,7 +285,8 @@ public static class GlideEngine
         }
         catch (SocketException exception)
         {
-            problem = $"Port {settings.Port} ist belegt ({exception.SocketErrorCode}) – andere Computer können diesen nicht erreichen. Einstellungen › Eingabe › Port.";
+            problem = F("Port {0} ist belegt ({1}) – andere Computer können diesen nicht erreichen. Einstellungen › Eingabe › Port.",
+                "Port {0} is in use ({1}) – other computers cannot reach this one. Settings › Sharing › Port.", settings.Port, exception.SocketErrorCode);
             Log.Warning($"Listener: {exception.Message}");
             _listener = null;
         }
@@ -348,7 +349,7 @@ public static class GlideEngine
 
         foreach (var link in Links.Values)
         {
-            link.Close("ThixGlide wurde beendet.");
+            link.Close(T("ThixGlide wurde beendet.", "ThixGlide was quit."));
         }
 
         Links.Clear();
@@ -384,7 +385,8 @@ public static class GlideEngine
             if (record is null || !record.IsEnabled || !PairingService.IsTrusted(link.Peer.Fingerprint))
             {
                 link.Send(GlideMessage.Simple(MessageKind.Bye));
-                link.Close(record is null ? "Der Computer wurde entfernt." : !record.IsEnabled ? "Der Computer wurde ausgeschaltet." : "Die Kopplung wurde entfernt.");
+                link.Close(record is null ? T("Der Computer wurde entfernt.", "The computer was removed.")
+                    : !record.IsEnabled ? T("Der Computer wurde ausgeschaltet.", "The computer was switched off.") : T("Die Kopplung wurde entfernt.", "The pairing was removed."));
             }
         }
 
@@ -613,7 +615,7 @@ public static class GlideEngine
             if (!string.Equals(other.Fingerprint, peer.Fingerprint, StringComparison.OrdinalIgnoreCase))
             {
                 frames.Dispose();
-                throw new GlideConnectionException($"Unter der Adresse von „{peer.Name}“ antwortet ein anderer Computer.");
+                throw new GlideConnectionException(F("Unter der Adresse von „{0}“ antwortet ein anderer Computer.", "Another computer answers at the address of “{0}”.", peer.Name));
             }
 
             return (frames, client);
@@ -646,10 +648,11 @@ public static class GlideEngine
         AccessPolicy.EnsureConfigurationEditable();
         AccessPolicy.EnsureNetworkAllowed();
         var host = ComputerService.ParseAddresses(address).FirstOrDefault()
-                   ?? throw new BusinessException("Bitte die Adresse des Computers angeben (IP-Adresse oder Name im Netzwerk).", nameof(ComputerInput.Addresses));
+                   ?? throw new BusinessException(T("Bitte die Adresse des Computers angeben (IP-Adresse oder Name im Netzwerk).",
+                       "Please enter the address of the computer (IP address or name in the network)."), nameof(ComputerInput.Addresses));
         if (port is < SettingsService.MinPort or > SettingsService.MaxPort)
         {
-            throw new BusinessException($"Der Port liegt zwischen {SettingsService.MinPort} und {SettingsService.MaxPort}.", nameof(ComputerInput.Port));
+            throw new BusinessException(F("Der Port liegt zwischen {0} und {1}.", "The port is between {0} and {1}.", SettingsService.MinPort, SettingsService.MaxPort), nameof(ComputerInput.Port));
         }
 
         if (code is not null)
@@ -657,13 +660,13 @@ public static class GlideEngine
             code = GlideProtocol.NormalizeCode(code);
             if (code.Length != 6)
             {
-                throw new BusinessException("Der Kopplungscode hat sechs Ziffern.", "Code");
+                throw new BusinessException(T("Der Kopplungscode hat sechs Ziffern.", "The pairing code has six digits."), "Code");
             }
         }
 
         if (!SettingsService.Get().IsSharingEnabled)
         {
-            throw new BusinessException("Teilen ist ausgeschaltet – bitte zuerst einschalten.");
+            throw new BusinessException(T("Teilen ist ausgeschaltet – bitte zuerst einschalten.", "Sharing is off – please switch it on first."));
         }
 
         try
@@ -680,7 +683,8 @@ public static class GlideEngine
         }
         catch (Exception exception) when (exception is SocketException or IOException or TimeoutException)
         {
-            throw new BusinessException($"{host}:{port} ist nicht erreichbar – läuft ThixGlide dort, und lässt die Firewall Port {port} durch?", nameof(ComputerInput.Addresses));
+            throw new BusinessException(F("{0}:{1} ist nicht erreichbar – läuft ThixGlide dort, und lässt die Firewall Port {1} durch?",
+                "{0}:{1} cannot be reached – is ThixGlide running there, and does the firewall let port {1} through?", host, port), nameof(ComputerInput.Addresses));
         }
     }
 
@@ -760,7 +764,7 @@ public static class GlideEngine
                     var (link, peer, _, _) = await CallAsync(address, port, null, null, token);
                     if (peer.Fingerprint != computer.Fingerprint && !PairingService.IsTrusted(peer.Fingerprint))
                     {
-                        link.Close("Unbekannter Schlüssel");
+                        link.Close(T("Unbekannter Schlüssel", "Unknown key"));
                         Log.Warning($"{address} answered with another key than {computer.Name}: not connected");
                         continue;
                     }
@@ -892,7 +896,7 @@ public static class GlideEngine
     {
         if (!_running)
         {
-            link.Close("ThixGlide teilt nicht.");
+            link.Close(T("ThixGlide teilt nicht.", "ThixGlide is not sharing."));
             return;
         }
 
@@ -903,11 +907,11 @@ public static class GlideEngine
             var keepNew = (SettingsService.ComputerId.CompareTo(id) < 0) == link.IsOutgoing;
             if (!keepNew)
             {
-                link.Close("Doppelte Verbindung");
+                link.Close(DuplicateConnection);
                 return;
             }
 
-            existing.Close("Doppelte Verbindung");
+            existing.Close(DuplicateConnection);
         }
 
         // the computers first (the record of this one is new or changed), then the link: a glide at that moment finds both
@@ -945,6 +949,9 @@ public static class GlideEngine
         Raise();
     }
 
+    /// <summary>The reason a duplicate connection is closed with (compared in <see cref="OnLinkClosed"/>).</summary>
+    private static string DuplicateConnection => T("Doppelte Verbindung", "Duplicate connection");
+
     private static void OnLinkClosed(object? sender, string reason)
     {
         if (sender is not GlideLink link)
@@ -956,7 +963,7 @@ public static class GlideEngine
         {
             Links.TryRemove(link.Peer.ComputerId, out _);
         }
-        else if (reason == "Doppelte Verbindung")
+        else if (reason == DuplicateConnection)
         {
             return;
         }
@@ -1313,7 +1320,7 @@ public static class GlideEngine
         // Leave waits for the catcher: the files are offered first, so the computer of the mouse knows them when it decides
         _ = Task.Run(async () =>
         {
-            var offer = await CatchAsync(input, point.X, point.Y, crossing.Edge, $"Dateien zu „{link.Peer.Name}“ ziehen", link.Peer.ComputerId, nudge: true);
+            var offer = await CatchAsync(input, point.X, point.Y, crossing.Edge, F("Dateien zu „{0}“ ziehen", "Drag files to “{0}”", link.Peer.Name), link.Peer.ComputerId, nudge: true);
             bool still;
             lock (Gate)
             {
@@ -1348,7 +1355,7 @@ public static class GlideEngine
             else
             {
                 link.Send(GlideMessage.OfferOf(MessageKind.Files, offer.Id, offer.FileCount, offer.TotalBytes, offer.Title));
-                Drag?.Hold(point.X, point.Y, $"{FilesText(offer.FileCount, offer.Title)} bei „{link.Peer.Name}“ – dort loslassen");
+                Drag?.Hold(point.X, point.Y, F("{0} bei „{1}“ – dort loslassen", "{0} on “{1}” – let go there", FilesText(offer.FileCount, offer.Title), link.Peer.Name));
                 Log.Info($"A drag of {offer.FileCount} files here went past the edge: offered to {link.Peer.Name}");
             }
 
@@ -1574,7 +1581,7 @@ public static class GlideEngine
         var edgePoint = screens.Clamp(x, y);
         _ = Task.Run(async () =>
         {
-            var offer = await CatchAsync(input, edgePoint.X, edgePoint.Y, crossing.Edge, $"Zu „{neighbor.Name}“ ziehen", neighbor.Id, nudge: OperatingSystem.IsWindows());
+            var offer = await CatchAsync(input, edgePoint.X, edgePoint.Y, crossing.Edge, F("Zu „{0}“ ziehen", "Drag to “{0}”", neighbor.Name), neighbor.Id, nudge: OperatingSystem.IsWindows());
             var (nowX, nowY) = input.PointerPosition;
             bool go;
             lock (Gate)
@@ -1843,10 +1850,11 @@ public static class GlideEngine
     }
 
     /// <summary>"Bericht.pdf" or "3 Dateien".</summary>
-    private static string FilesText(int count, string title) => count == 1 && title.Length > 0 ? $"„{title}“" : $"{count} Dateien";
+    private static string FilesText(int count, string title) => count == 1 && title.Length > 0 ? F("„{0}“", "“{0}”", title) : F("{0} Dateien", "{0} files", count);
 
     /// <summary>The words of the badge: "Bericht.pdf von MacBook Air – loslassen zum Ablegen".</summary>
-    private static string CarriedText(IncomingOffer offer, string from) => $"{FilesText(offer.FileCount, offer.Title)} von {from} – loslassen zum Ablegen";
+    private static string CarriedText(IncomingOffer offer, string from) =>
+        F("{0} von {1} – loslassen zum Ablegen", "{0} from {1} – let go to drop", FilesText(offer.FileCount, offer.Title), from);
 
     private static string NameOf(Guid computerId) =>
         Links.TryGetValue(computerId, out var link) ? link.Peer.Name : Snapshot().FirstOrDefault(computer => computer.Id == computerId)?.Name ?? "";
@@ -1910,7 +1918,7 @@ public static class GlideEngine
             {
                 // Windows parks the pointer in the middle of the first screen, macOS keeps it where it is: the catcher waits there
                 var (holdX, holdY) = OperatingSystem.IsWindows() ? (parkX, parkY) : (x, y);
-                Drag?.Hold(holdX, holdY, $"{FilesText(files.FileCount, files.Title)} bei „{target.Name}“ – dort loslassen");
+                Drag?.Hold(holdX, holdY, F("{0} bei „{1}“ – dort loslassen", "{0} on “{1}” – let go there", FilesText(files.FileCount, files.Title), target.Name));
             }
 
             if (!input.IsCapturing)

@@ -78,25 +78,25 @@ public static class InstallService
     {
         var isUpdate = IsInstalled;
         var wanted = (choices ?? new InstallChoices()).Over(isUpdate ? InstallerOptions.Current() : InstallerOptions.Defaults);
-        log(isUpdate ? $"Aktualisiere ThixGlide in {ProgramFolder}" : $"Installiere ThixGlide nach {ProgramFolder}");
+        log(isUpdate ? F("Aktualisiere ThixGlide in {0}", "Updating ThixGlide in {0}", ProgramFolder) : F("Installiere ThixGlide nach {0}", "Installing ThixGlide to {0}", ProgramFolder));
         StopRunningInstances(log);
 
         Directory.CreateDirectory(ProgramFolder);
         if (!IsInstalledExecutable(sourceExecutable))
         {
             CopyWithRetry(sourceExecutable, InstalledExecutable);
-            log("Programmdatei kopiert");
+            log(T("Programmdatei kopiert", "Program file copied"));
         }
 
         CreateShortcut(StartMenuShortcut, ShortcutDescription);
-        log("Startmenü-Eintrag angelegt");
+        log(T("Startmenü-Eintrag angelegt", "Start menu entry created"));
 
         // also an update writes them again: the autostart points at the installed file
         InstallerOptions.Apply(wanted, InstalledExecutable, log);
 
         WriteUninstallEntry();
-        log("Eintrag unter „Installierte Apps“ geschrieben");
-        log(isUpdate ? "Update abgeschlossen" : "Installation abgeschlossen");
+        log(T("Eintrag unter „Installierte Apps“ geschrieben", "Entry under “Installed apps” written"));
+        log(isUpdate ? T("Update abgeschlossen", "Update complete") : T("Installation abgeschlossen", "Installation complete"));
     }
 
     /// <summary>
@@ -106,33 +106,33 @@ public static class InstallService
     /// </summary>
     public static bool Uninstall(bool deleteUserData, Action<string> log)
     {
-        log("Entferne ThixGlide");
+        log(T("Entferne ThixGlide", "Removing ThixGlide"));
         StopRunningInstances(log);
 
         AutostartService.RemoveEntry();
-        log("Autostart entfernt");
+        log(T("Autostart entfernt", "Autostart removed"));
 
         DeleteFile(StartMenuShortcut);
         DeleteFile(DesktopShortcut);
-        log("Verknüpfungen entfernt");
+        log(T("Verknüpfungen entfernt", "Shortcuts removed"));
         Registry.CurrentUser.DeleteSubKeyTree(UninstallKeyPath, throwOnMissingSubKey: false);
-        log("Eintrag unter „Installierte Apps“ entfernt");
+        log(T("Eintrag unter „Installierte Apps“ entfernt", "Entry under “Installed apps” removed"));
 
         if (deleteUserData)
         {
             DeleteUserData();
-            log("Einstellungen, Widgets, Datenquellen und Protokolle gelöscht");
+            log(T("Einstellungen, Widgets, Datenquellen und Protokolle gelöscht", "Settings, widgets, data sources and logs deleted"));
         }
 
         var runsFromProgramFolder = (Environment.ProcessPath ?? "").StartsWith(ProgramFolder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
         if (runsFromProgramFolder)
         {
-            log("Programmordner wird nach dem Schließen gelöscht");
+            log(T("Programmordner wird nach dem Schließen gelöscht", "The program folder is deleted after closing"));
             return true;
         }
 
         DeleteFolder(ProgramFolder);
-        log("Programmordner gelöscht");
+        log(T("Programmordner gelöscht", "Program folder deleted"));
         return false;
     }
 
@@ -166,7 +166,7 @@ public static class InstallService
             return;
         }
 
-        log("Beende das laufende ThixGlide");
+        log(T("Beende das laufende ThixGlide", "Quitting the running ThixGlide"));
         if (_testLocations is null && EventWaitHandle.TryOpenExisting(ExitSignalName, out var exitSignal))
         {
             exitSignal.Set();

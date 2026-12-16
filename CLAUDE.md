@@ -11,8 +11,9 @@ edge is the computer in the next column / row). Ctrl+Alt+Esc brings them back. C
 the other computer asks its person, both show the same six-digit comparison code) or by the **pairing code** the other computer shows (six
 digits, five minutes, used once, five wrong tries end it). **MatCloud** (sibling repository `../MatCloud`, app id `glide`, contract
 1.20.0, the **general sync**) keeps the computers (name, addresses, port, public key + fingerprint, place, options) and the pairings the same on
-every computer of the account: a computer allowed once is never asked again by any of them. Private keys never leave a computer. UI language
-German; code, comments and identifiers English.
+every computer of the account: a computer allowed once is never asked again by any of them. Private keys never leave a computer. UI in
+**German and English** (MatDesign docs/LANGUAGES.md): the system decides, the setting Sprache/Language (Allgemein) overrides it at the next start;
+code, comments and identifiers English.
 
 Tray-Standard (entschieden 13.12.2026): "Anwendung ins Tray minimieren" on and the autostart on (the glide runs in the
 background on every computer); a settings.json without the value keeps the default (no migration).
@@ -163,18 +164,29 @@ title bar, menu, tray, setup window), SQLite (Microsoft.Data.Sqlite). The app fo
   trusted everywhere, removed everywhere with its local trust, records as JSON, never a private key), `UiTests` (overview and dragging, a
   computer added / edited with errors at fields, pairings, the dialogs, the settings of sharing, every page light/dark with the keys, snapshot,
   word mark, version, tray, colours, the copies) `PlatformTests` (setup, autostart, updates) and `SecureInputTests` (the sign-in service: frames, what it drops, every key fits, greeting, the elevated job checks, UAC asked, sc.exe lines, the words per state, the pipe rights – the real service, helper and a locked session only on real computers). `THIXGLIDE_SCREENSHOTS=<folder>` keeps screenshots.
-- **Snapshots:** `dotnet run --project src/ThixGlide -- --snapshot docs/images` draws every window headless (light, dark, 1x) with `SampleData`
+- **Snapshots:** `dotnet run --project src/ThixGlide -- --snapshot docs/images [--language en]` draws every window headless (light, dark, 1x) with `SampleData`
   (ANNA-PC in the middle, MacBook Air right – paired by request, connected, the mouse there –, Surface left – paired by code –, Wohnzimmer-PC
   above – switched off, not paired –, Büro-Laptop in the network and as a request) and the engine status pinned (`GlideEngine.StatusForSnapshots`):
   `setup-*`, `main-{overview,computers,computer,computer-security,pairings,pairing,transfers,settings,sharing,cloud,cloud-code,about,folded}`,
   `dialog-{pair,pair-waiting,code,request}`, `toast`, `drag-{catcher,badge}`, `tray-icon-{windows,macos}`. A new page: add it to `Snapshot.cs` – and look at the pictures.
+- **Texts: German and English.** Every text a person reads is a pair, German first: `T("Speichern", "Save")` / `F("{0} Computer", "{0} computers", n)` in `src/ThixGlide`
+  (global static using of `MatDesktop.MatLanguage`; `MatLanguage.T` in a generic class with a type parameter `T`), the same in `src/ThixGlide.Core` (`CoreLanguage`),
+  `{mat:T Speichern, Save}` in AXAML. `App.ApplyLanguage` (in `App.Initialize`, from `AppSettings.Language`; `App.LanguageForTests` first) sets the cultures of the
+  process; `Program.Main` starts with `MatRestart.WaitForPrevious`, the elevated job applies the setting too. Dates and numbers follow the culture (`Ui.Format*`; the
+  German output is the same as before). **Protocol stays German:** what goes to the other computer – the messages of a `Verdict` (`PairingService.Decide`/`Refuse`/
+  `DecideCode`, `GlideEngine.DecideTransfer`, the timeout in `AnswerAsync`), the message of a `TransferSummary`, the file name `Zwischenablage.png` of a clipboard image –
+  and is shown over there as it arrives. Data stays as it is: computer names (also the sample's Wohnzimmer-PC, Büro-Laptop) and descriptions, file and folder names,
+  the problem reports, the service name and the shortcut text written to the system. Never change the German text of a pair without the tests (they read German:
+  `GermanTexts` pins the words and de-DE formats; `THIXGLIDE_TEST_SYSTEM_CULTURE=en-US` plays an English CI runner – run the tests once with it before a push);
+  `LanguageTests` opens every page, tab, form and pairing dialog in English and fails for a German word. Snapshots: `--language en` draws them in English (German
+  without it); the self test runs in German.
 - `ThixGlide.exe --self-test <report>` checks the published (trimmed) program: JSON, SQLite, the key and its signature, a whole handshake and
   messages over TCP to itself, key map and edges, the input layer (screens, hooks installed and removed), install options, token store, COM
   shortcut, every window. CI runs it.
 - **The MatCloud contract** (`src/ThixGlide.Core/MatCloud/`) is a COPY: never edit it here. Change it in MatCloud and copy it again with
   `node ../MatCloud/tools/contract-copy.js src/ThixGlide.Core`; `UiTests.The_copy_of_the_MatCloud_contract_is_unchanged` holds it. ThixGlide was
   registered with contract 1.20.0 (app id `glide`).
-- **MatDesktop** (`src/ThixGlide/MatDesktop/`) is a COPY from MatDesign (0.5.1): never edit it here; `UiTests.The_copy_of_MatDesktop_is_unchanged`.
+- **MatDesktop** (`src/ThixGlide/MatDesktop/`) is a COPY from MatDesign (0.6.1): never edit it here; `UiTests.The_copy_of_MatDesktop_is_unchanged`.
   The macOS menu of the program is MatDesktop's (`DisableDefaultApplicationMenuItems = true` in the MacOSPlatformOptions of `Program.BuildAvaloniaApp` – not `UseMatAppMenu()`: Avalonia keeps only the last options of a type –, `MatAppMenu.Install` in `App.Initialize`):
   "Über ThixGlide" opens the About page, "Einstellungen …" (⌘,) the settings page – both bring the main window to the front first –, "ThixGlide beenden" (⌘Q) the end of the tray's "Beenden".
 - Icons: `cd tools && npm install && node render-icons.js` renders `branding/*.svg` into `branding/png` and `src/ThixGlide/Assets`
@@ -224,8 +236,8 @@ src/ThixGlide            (Avalonia app)
                          ActionBar, IconLabel, InfoBar, FormErrors, StatTile, TilePanel, ChartPaint, DataColors
   Dialogs/               PairingDialogs (GlideDialog, PairDialog, PairingCodeDialog, PairingRequestDialog), ConfirmDialog, ProblemReportDialog
   Tray/ Setup/           TrayIcon (connected computers, Maus zurückholen, Pausieren / Fortsetzen, Computer koppeln …, Kopplungscode anzeigen …, Teilen aus/ein), ThixGlideSetup
-  Texts                  the German words of the model values
-tests/ThixGlide.Tests    CoreTests, TransferTests, SyncTests, UiTests, PlatformTests; TestData, FakeCloud = MatCloud's general sync in memory
+  Texts                  the words of the model values in German and English
+tests/ThixGlide.Tests    CoreTests, TransferTests, SyncTests, UiTests, PlatformTests, LanguageTests; GermanTexts, TestData, FakeCloud = MatCloud's general sync in memory
 ```
 
 ## Conventions
@@ -234,7 +246,7 @@ tests/ThixGlide.Tests    CoreTests, TransferTests, SyncTests, UiTests, PlatformT
 - **Business layer = static classes.** UI never touches GlideStore, a socket, a hook, files or the registry; validation **and permission checks**
   (AccessPolicy, PairingService.Decide) live in the business layer. Errors are `BusinessException(message, field)`; forms show them at the
   `MatFormField` whose `FormErrors.Field` is that field (`PageLayout.ShowError` also switches to its tab). Network errors are
-  `GlideConnectionException` (German message; `IsRefused` = the other side said no).
+  `GlideConnectionException` (a message in the program's language – a refusal the other computer sent stays as it came; `IsRefused` = the other side said no).
 - **Never log or sync a private key, a pairing code, the clipboard or what transferred files contain** (the log counts files and bytes). The private key lives in SecretService (DPAPI / Keychain).
 - **Input hooks are fast:** a hook callback never waits for the network or the UI (links queue; the engine reads cached computers/settings).
 - **Relational rules** (SQLite): PascalCase tables/columns, key `Id` (64 bit), `CreateDate`, `CreateUserId`, `UpdateDate`, `UpdateUserId`,

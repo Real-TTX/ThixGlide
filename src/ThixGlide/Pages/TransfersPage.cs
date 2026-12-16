@@ -17,16 +17,16 @@ namespace ThixGlide.Pages;
 /// </summary>
 public sealed class TransfersPage : UserControl, IGlidePage
 {
-    private static readonly string[] Filters = ["Alle", "Empfangen", "Gesendet", "Laufend", "Mit Fehler"];
-    private static readonly string[] Sorts = ["Neueste zuerst", "Nach Name", "Nach Größe"];
+    private static string[] Filters => [T("Alle", "All"), T("Empfangen", "Received"), T("Gesendet", "Sent"), T("Laufend", "Running"), T("Mit Fehler", "Failed")];
+    private static string[] Sorts => [T("Neueste zuerst", "Newest first"), T("Nach Name", "By name"), T("Nach Größe", "By size")];
 
-    private readonly ListToolbar _toolbar = new("Übertragungen suchen", Filters, Sorts);
+    private readonly ListToolbar _toolbar = new(T("Übertragungen suchen", "Search transfers"), Filters, Sorts);
     private readonly DataTable _table;
     private readonly InfoBar _message = new();
     private readonly TextBlock _count = new();
-    private readonly Button _revealButton = PageLayout.Primary("folder-open", "Im Ordner zeigen");
-    private readonly Button _cancelButton = PageLayout.Button("stop", "Abbrechen");
-    private readonly Button _clearButton = PageLayout.Delete("Erledigte entfernen");
+    private readonly Button _revealButton = PageLayout.Primary("folder-open", T("Im Ordner zeigen", "Show in folder"));
+    private readonly Button _cancelButton = PageLayout.Button("stop", T("Abbrechen", "Cancel"));
+    private readonly Button _clearButton = PageLayout.Delete(T("Erledigte entfernen", "Remove finished"));
     private readonly DispatcherTimer _refresh = new() { Interval = TimeSpan.FromMilliseconds(250) };
     private IReadOnlyList<TransferInfo> _transfers = [];
 
@@ -35,15 +35,17 @@ public sealed class TransfersPage : UserControl, IGlidePage
         this.Use(BackgroundProperty, "Mat.Surface");
         _table = new DataTable(
         [
-            new TableColumn("Dateien", new GridLength(3, GridUnitType.Star), row => DataTable.TwoLines(Title((TransferInfo)row), Where((TransferInfo)row), Icon((TransferInfo)row))),
-            new TableColumn("Art", new GridLength(140), row => DataTable.Badge(KindName((TransferInfo)row))),
-            new TableColumn("Größe", new GridLength(120), row => DataTable.Text(Ui.FormatSize(((TransferInfo)row).TotalBytes), muted: true), HorizontalAlignment.Right),
-            new TableColumn("Stand", new GridLength(230), row => StateCell((TransferInfo)row)),
-        ], "Übertragungen")
+            new TableColumn(T("Dateien", "Files"), new GridLength(3, GridUnitType.Star), row => DataTable.TwoLines(Title((TransferInfo)row), Where((TransferInfo)row), Icon((TransferInfo)row))),
+            new TableColumn(T("Art", "Kind"), new GridLength(140), row => DataTable.Badge(KindName((TransferInfo)row))),
+            new TableColumn(T("Größe", "Size"), new GridLength(120), row => DataTable.Text(Ui.FormatSize(((TransferInfo)row).TotalBytes), muted: true), HorizontalAlignment.Right),
+            new TableColumn(T("Stand", "Status"), new GridLength(230), row => StateCell((TransferInfo)row)),
+        ], T("Übertragungen", "Transfers"))
         {
             KeyOf = row => ((TransferInfo)row).Id,
-            EmptyText = "Noch nichts übertragen. Dateien mit gedrückter Maustaste über den Rand zum anderen Computer ziehen und dort loslassen – " +
+            EmptyText = T("Noch nichts übertragen. Dateien mit gedrückter Maustaste über den Rand zum anderen Computer ziehen und dort loslassen – " +
                         "sie landen auf dem Desktop oder im Ordner unter dem Zeiger, sonst in „Downloads“. Kopierte Dateien gehen mit der Zwischenablage mit.",
+                        "Nothing transferred yet. Drag files over the edge to the other computer with the mouse button held down and let go there – " +
+                        "they land on the desktop or in the folder under the pointer, else in “Downloads”. Copied files go along with the clipboard."),
         };
         _table.SelectionChanged += (_, _) => UpdateActions();
         _table.RowActivated += (_, row) => Reveal((TransferInfo)row);
@@ -80,9 +82,11 @@ public sealed class TransfersPage : UserControl, IGlidePage
                 _refresh.Start();
             }
         });
-        Content = PageLayout.List("Übertragungen",
-            "Dateien, die über den Rand gezogen oder kopiert wurden – empfangen und gesendet. Der empfangende Computer legt sie dort ab, wo die Maustaste " +
+        Content = PageLayout.List(T("Übertragungen", "Transfers"),
+            T("Dateien, die über den Rand gezogen oder kopiert wurden – empfangen und gesendet. Der empfangende Computer legt sie dort ab, wo die Maustaste " +
             "losgelassen wurde: auf dem Desktop, im Ordner unter dem Zeiger, sonst in „Downloads“.",
+            "Files dragged over the edge or copied – received and sent. The receiving computer puts them where the mouse button " +
+            "was let go: on the desktop, in the folder under the pointer, else in “Downloads”."),
             _toolbar, _message, _table, new ActionBar { Children = { _revealButton, _cancelButton, _clearButton } }, _count);
         Load();
     }
@@ -105,42 +109,42 @@ public sealed class TransfersPage : UserControl, IGlidePage
 
     /// <summary>"Bericht.pdf", "3 Dateien (Bericht.pdf …)", "Bild aus der Zwischenablage".</summary>
     internal static string Title(TransferInfo transfer) => transfer.Kind == TransferKind.ClipboardImage
-        ? "Bild aus der Zwischenablage"
-        : transfer.FileCount <= 1 ? transfer.Title : $"{Ui.FormatCount(transfer.FileCount)} Dateien ({transfer.Title} …)";
+        ? T("Bild aus der Zwischenablage", "Image from the clipboard")
+        : transfer.FileCount <= 1 ? transfer.Title : F("{0} Dateien ({1} …)", "{0} files ({1} …)", Ui.FormatCount(transfer.FileCount), transfer.Title);
 
     /// <summary>"von MacBook Air · auf den Desktop", "an MacBook Air".</summary>
     internal static string Where(TransferInfo transfer)
     {
         if (transfer.Direction == TransferDirection.Upload)
         {
-            return $"an {transfer.ComputerName}";
+            return F("an {0}", "to {0}", transfer.ComputerName);
         }
 
-        var into = transfer.Kind == TransferKind.Drop && transfer.Folder is { } folder ? $" · {FolderName(folder)}" : transfer.Kind == TransferKind.Drop ? "" : " · in die Zwischenablage";
-        return $"von {transfer.ComputerName}{into}";
+        var into = transfer.Kind == TransferKind.Drop && transfer.Folder is { } folder ? $" · {FolderName(folder)}" : transfer.Kind == TransferKind.Drop ? "" : T(" · in die Zwischenablage", " · to the clipboard");
+        return F("von {0}{1}", "from {0}{1}", transfer.ComputerName, into);
     }
 
     /// <summary>"auf den Desktop", "in „Downloads“", "in „Projekte“".</summary>
     internal static string FolderName(string folder) =>
         string.Equals(Path.TrimEndingDirectorySeparator(folder), Path.TrimEndingDirectorySeparator(DropFolder.Desktop), StringComparison.OrdinalIgnoreCase)
-            ? "auf den Desktop"
-            : $"in „{Path.GetFileName(Path.TrimEndingDirectorySeparator(folder))}“";
+            ? T("auf den Desktop", "on the desktop")
+            : F("in „{0}“", "in “{0}”", Path.GetFileName(Path.TrimEndingDirectorySeparator(folder)));
 
     internal static string KindName(TransferInfo transfer) => (transfer.Direction, transfer.Kind) switch
     {
-        (TransferDirection.Download, TransferKind.Drop) => "Empfangen",
-        (TransferDirection.Upload, TransferKind.Drop) => "Gesendet",
-        _ => "Zwischenablage",
+        (TransferDirection.Download, TransferKind.Drop) => T("Empfangen", "Received"),
+        (TransferDirection.Upload, TransferKind.Drop) => T("Gesendet", "Sent"),
+        _ => T("Zwischenablage", "Clipboard"),
     };
 
     /// <summary>"Läuft · 45 % · 12 MB von 40 MB", "Fertig · 14:02", "Fehler: …", "Wartet …".</summary>
     internal static string StateText(TransferInfo transfer) => transfer.State switch
     {
-        TransferState.Waiting => "Wartet …",
-        TransferState.Running => $"{Math.Floor(transfer.Progress * 100):0} % · {Ui.FormatSize(transfer.DoneBytes)} von {Ui.FormatSize(transfer.TotalBytes)}",
-        TransferState.Done => $"Fertig · {Ui.FormatTime(transfer.EndedAt ?? transfer.StartedAt)}",
-        TransferState.Canceled => "Abgebrochen",
-        _ => $"Fehler: {transfer.Message}",
+        TransferState.Waiting => T("Wartet …", "Waiting …"),
+        TransferState.Running => F("{0:0} % · {1} von {2}", "{0:0}% · {1} of {2}", Math.Floor(transfer.Progress * 100), Ui.FormatSize(transfer.DoneBytes), Ui.FormatSize(transfer.TotalBytes)),
+        TransferState.Done => F("Fertig · {0}", "Done · {0}", Ui.FormatTime(transfer.EndedAt ?? transfer.StartedAt)),
+        TransferState.Canceled => T("Abgebrochen", "Canceled"),
+        _ => F("Fehler: {0}", "Error: {0}", transfer.Message),
     };
 
     private static string Icon(TransferInfo transfer) => transfer.Kind == TransferKind.ClipboardImage ? "image"
@@ -173,7 +177,7 @@ public sealed class TransfersPage : UserControl, IGlidePage
     {
         if (!TransferService.Reveal(transfer.Id))
         {
-            _message.Show("Die Dateien sind dort nicht mehr – verschoben oder gelöscht.", InfoSeverity.Warning);
+            _message.Show(T("Die Dateien sind dort nicht mehr – verschoben oder gelöscht.", "The files are no longer there – moved or deleted."), InfoSeverity.Warning);
         }
     }
 
@@ -204,9 +208,9 @@ public sealed class TransfersPage : UserControl, IGlidePage
         _table.Items = list.Cast<object>().ToList();
         var running = _transfers.Count(transfer => !transfer.IsFinished);
         var counted = list.Count == _transfers.Count
-            ? Texts.Count(_transfers.Count, "Übertragung", "Übertragungen")
-            : $"{list.Count} von {_transfers.Count} Übertragungen";
-        _count.Text = running > 0 ? $"{counted} · {running} laufen" : counted;
+            ? Texts.Count(_transfers.Count, T("Übertragung", "transfer"), T("Übertragungen", "transfers"))
+            : F("{0} von {1} Übertragungen", "{0} of {1} transfers", list.Count, _transfers.Count);
+        _count.Text = running > 0 ? F("{0} · {1} laufen", "{0} · {1} running", counted, running) : counted;
         UpdateActions();
     }
 

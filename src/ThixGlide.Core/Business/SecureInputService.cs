@@ -93,7 +93,7 @@ public static class SecureInputService
 
         if (!OperatingSystem.IsWindows())
         {
-            return new SecureInputStatus(SecureInputState.NotSupported, "Auf diesem System braucht ThixGlide keinen Anmeldedienst.");
+            return new SecureInputStatus(SecureInputState.NotSupported, T("Auf diesem System braucht ThixGlide keinen Anmeldedienst.", "On this system ThixGlide needs no sign-in service."));
         }
 
         var (state, _) = SecureDesktopNative.QueryService(ServiceName);
@@ -107,13 +107,17 @@ public static class SecureInputService
     internal static SecureInputStatus Describe(int serviceState, int? protocol) => serviceState switch
     {
         0 => new SecureInputStatus(SecureInputState.NotInstalled,
-            "Nicht eingerichtet: ist dieser Computer gesperrt, endet die Maus eines anderen Computers an der Kennwort-Eingabe."),
+            T("Nicht eingerichtet: ist dieser Computer gesperrt, endet die Maus eines anderen Computers an der Kennwort-Eingabe.",
+                "Not set up: when this computer is locked, the mouse of another computer stops at the password field.")),
         4 when protocol is { } version && version != SecureInputProtocol.Version =>
-            new SecureInputStatus(SecureInputState.Outdated, $"Der Anmeldedienst spricht eine andere Version ({version}) – bitte aktualisieren."),
+            new SecureInputStatus(SecureInputState.Outdated, F("Der Anmeldedienst spricht eine andere Version ({0}) – bitte aktualisieren.",
+                "The sign-in service speaks another version ({0}) – please update it.", version)),
         4 => new SecureInputStatus(SecureInputState.Running,
-            "Eingerichtet: auf dem Sperr- und Anmeldebildschirm dieses Computers gehen Maus und Tastatur eines anderen Computers."),
-        -1 => new SecureInputStatus(SecureInputState.Stopped, "Der Zustand des Anmeldedienstes ist unbekannt."),
-        _ => new SecureInputStatus(SecureInputState.Stopped, "Der Anmeldedienst ist eingerichtet, läuft aber nicht – „Aktualisieren“ startet ihn."),
+            T("Eingerichtet: auf dem Sperr- und Anmeldebildschirm dieses Computers gehen Maus und Tastatur eines anderen Computers.",
+                "Set up: the mouse and keyboard of another computer work on the lock and sign-in screen of this computer.")),
+        -1 => new SecureInputStatus(SecureInputState.Stopped, T("Der Zustand des Anmeldedienstes ist unbekannt.", "The state of the sign-in service is unknown.")),
+        _ => new SecureInputStatus(SecureInputState.Stopped, T("Der Anmeldedienst ist eingerichtet, läuft aber nicht – „Aktualisieren“ startet ihn.",
+            "The sign-in service is set up but not running – “Update” starts it.")),
     };
 
     /// <summary>Installs (or replaces and starts) the service – one UAC prompt.</summary>
@@ -145,7 +149,7 @@ public static class SecureInputService
     {
         if (!OperatingSystem.IsWindows())
         {
-            return new ElevatedResult(false, "Auf diesem System braucht ThixGlide keinen Anmeldedienst.");
+            return new ElevatedResult(false, T("Auf diesem System braucht ThixGlide keinen Anmeldedienst.", "On this system ThixGlide needs no sign-in service."));
         }
 
         try
@@ -154,13 +158,13 @@ public static class SecureInputService
             {
                 ElevatedJobKind.InstallSecureInput => Install(),
                 ElevatedJobKind.RemoveSecureInput => Remove(),
-                _ => new ElevatedResult(false, "Diesen Auftrag gibt es nicht."),
+                _ => new ElevatedResult(false, T("Diesen Auftrag gibt es nicht.", "This job does not exist.")),
             };
         }
         catch (OperationCanceledException exception)
         {
             Log.Error($"The sign-in service job {job.Kind} timed out", exception);
-            return new ElevatedResult(false, "sc.exe antwortete nicht rechtzeitig – bitte später noch einmal versuchen.");
+            return new ElevatedResult(false, T("sc.exe antwortete nicht rechtzeitig – bitte später noch einmal versuchen.", "sc.exe did not answer in time – please try again later."));
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException or BusinessException
                                               or System.ComponentModel.Win32Exception)
@@ -200,7 +204,8 @@ public static class SecureInputService
         {
             if (!IsWritableOnlyByAdministrators(folder))
             {
-                return new ElevatedResult(false, $"Der Ordner {folder} ist nicht nur für Administratoren beschreibbar – der Anmeldedienst wird dort nicht eingerichtet.");
+                return new ElevatedResult(false, F("Der Ordner {0} ist nicht nur für Administratoren beschreibbar – der Anmeldedienst wird dort nicht eingerichtet.",
+                    "The folder {0} can be written by more than administrators – the sign-in service is not set up there.", folder));
             }
         }
 
@@ -217,7 +222,7 @@ public static class SecureInputService
             created = Sc(ConfigArguments(ServiceExecutable));
         }
 
-        EnsureSucceeded(created, "einrichten");
+        EnsureSucceeded(created, T("einrichten", "set up"));
         foreach (var setting in SettingArguments())
         {
             var result = Sc(setting);
@@ -236,10 +241,10 @@ public static class SecureInputService
         var started = Sc(["start", ServiceName]);
         if (started.ExitCode is not (0 or 1056))
         {
-            EnsureSucceeded(started, "starten");
+            EnsureSucceeded(started, T("starten", "started"));
         }
 
-        return new ElevatedResult(true, "Der Anmeldedienst ist eingerichtet und läuft.");
+        return new ElevatedResult(true, T("Der Anmeldedienst ist eingerichtet und läuft.", "The sign-in service is set up and running."));
     }
 
     [SupportedOSPlatform("windows")]
@@ -251,7 +256,7 @@ public static class SecureInputService
             var deleted = Sc(["delete", ServiceName]);
             if (deleted.ExitCode is not (0 or 1060 or 1072))
             {
-                EnsureSucceeded(deleted, "entfernen");
+                EnsureSucceeded(deleted, T("entfernen", "removed"));
             }
         }
 
@@ -266,7 +271,7 @@ public static class SecureInputService
             Directory.Delete(parent);
         }
 
-        return new ElevatedResult(true, "Der Anmeldedienst ist entfernt.");
+        return new ElevatedResult(true, T("Der Anmeldedienst ist entfernt.", "The sign-in service is removed."));
     }
 
     [SupportedOSPlatform("windows")]
@@ -289,7 +294,7 @@ public static class SecureInputService
             Thread.Sleep(250);
         }
 
-        throw new BusinessException("Der Anmeldedienst hält nicht an – bitte später noch einmal versuchen.");
+        throw new BusinessException(T("Der Anmeldedienst hält nicht an – bitte später noch einmal versuchen.", "The sign-in service does not stop – please try again later."));
     }
 
     /// <summary>Copies the program of THIS (elevated) process – the image UAC showed, never a path from the job.</summary>
@@ -318,7 +323,8 @@ public static class SecureInputService
     {
         if (result.ExitCode != 0)
         {
-            throw new BusinessException($"Der Anmeldedienst ließ sich nicht {what} (sc.exe: {result.ExitCode} {result.Output.Trim()}).");
+            throw new BusinessException(F("Der Anmeldedienst ließ sich nicht {0} (sc.exe: {1} {2}).", "The sign-in service could not be {0} (sc.exe: {1} {2}).",
+                what, result.ExitCode, result.Output.Trim()));
         }
     }
 
