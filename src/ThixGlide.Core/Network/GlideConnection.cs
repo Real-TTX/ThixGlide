@@ -519,9 +519,9 @@ public sealed class GlideLink : IDisposable
             DatagramTarget = new IPEndPoint(address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address, Peer.Port > 0 ? Peer.Port : GlideProtocol.DefaultPort);
         }
 
-        _ = Task.Run(WriteLoopAsync);
-        _ = Task.Run(ReadLoopAsync);
-        _ = Task.Run(PingLoopAsync);
+        BackgroundWork.Run(WriteLoopAsync);
+        BackgroundWork.Run(ReadLoopAsync);
+        BackgroundWork.Run(PingLoopAsync);
         if (Peer.MoveDatagrams)
         {
             _ticker = new Timer(_ => Tick(), null, 0, 25);

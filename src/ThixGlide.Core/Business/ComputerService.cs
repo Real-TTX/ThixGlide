@@ -376,7 +376,9 @@ public static class ComputerService
 
     /// <summary>
     /// Two computers on one place (both started at 0 / 0 before they knew each other): the younger record moves to the first free place next to
-    /// the other one – the same rule on both computers, so only one moves. Called after the cloud brought computers.
+    /// the other one – the same rule on both computers, so only one moves. Called when the cloud brought everything it had, never in between: two
+    /// computers swapped elsewhere stand on one place until the second one arrived, and moving away then made this computer's record newer than the
+    /// arrangement on its way – which was lost.
     /// </summary>
     internal static void ResolveOwnPlace()
     {

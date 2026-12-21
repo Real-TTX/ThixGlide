@@ -20,6 +20,7 @@ internal sealed class TestData : IDisposable
     {
         Folder = Path.Combine(Path.GetTempPath(), "thixglide-tests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Folder);
+        UiTestApp.ForgetErrors();
         GlideEngine.Stop();
         GlideStore.Close();
         AppPaths.UseDirectoryForTests(Folder);
@@ -50,11 +51,22 @@ internal sealed class TestData : IDisposable
     /// <summary>The input layer the engine gets: it records what it would type.</summary>
     public NullInput Input { get; } = new();
 
+    /// <summary>
+    /// The end of a test: its windows close, and the work it started in the background ends before the data folder goes – a late step wrote into the data of the
+    /// next test (a third computer there) or failed after the test, while Avalonia took its app down.
+    /// </summary>
     public void Dispose()
     {
+        UiTestApp.CloseWindows();
+        foreach (var transfer in TransferService.List())
+        {
+            TransferService.Cancel(transfer.Id);
+        }
+
         GlideEngine.Stop();
         GlideEngine.SetPaused(false);
         SyncService.Stop();
+        var late = BackgroundWork.WaitUntilIdle(TimeSpan.FromSeconds(10));
         ProcessRunner.ForTests = null;
         GlideStore.Close();
         CloudClient.HandlerForTests = null;
@@ -86,5 +98,8 @@ internal sealed class TestData : IDisposable
         {
             // a file still open by a failed test: the temp folder cleans itself
         }
+
+        Assert.True(late.Count == 0, "Still running after the test: " + string.Join(", ", late));
+        UiTestApp.ThrowErrors();
     }
 }

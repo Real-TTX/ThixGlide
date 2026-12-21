@@ -281,7 +281,7 @@ public static class GlideEngine
         {
             _listener = new TcpListener(IPAddress.Any, settings.Port);
             _listener.Start();
-            _ = Task.Run(() => AcceptAsync(_listener, token), token);
+            BackgroundWork.Run(() => AcceptAsync(_listener, token), token);
         }
         catch (SocketException exception)
         {
@@ -315,7 +315,7 @@ public static class GlideEngine
             DiscoveryService.Start(settings.Port);
         }
 
-        _ = Task.Run(() => CallLoopAsync(token), token);
+        BackgroundWork.Run(() => CallLoopAsync(token), token);
         SetProblem(problem);
         Log.Info($"Glide engine started on port {settings.Port} (ThixGlide {AppInfo.Version}, {System.Runtime.InteropServices.RuntimeInformation.OSDescription}, " +
                  $"desktop {Describe(_input.Screens)}{(problem is null ? "" : $", problem: {problem}")})");
@@ -694,7 +694,7 @@ public static class GlideEngine
         Backoff.TryRemove(computerId, out _);
         if (ComputerService.Get(computerId) is { } computer)
         {
-            _ = Task.Run(() => TryCallAsync(computer, CancellationToken.None));
+            BackgroundWork.Run(() => TryCallAsync(computer, CancellationToken.None));
         }
     }
 
@@ -718,7 +718,7 @@ public static class GlideEngine
                         continue;
                     }
 
-                    _ = Task.Run(() => TryCallAsync(computer, token), token);
+                    BackgroundWork.Run(() => TryCallAsync(computer, token), token);
                 }
 
                 await Task.Delay(TimeSpan.FromSeconds(3), token);
@@ -762,6 +762,12 @@ public static class GlideEngine
                 try
                 {
                     var (link, peer, _, _) = await CallAsync(address, port, null, null, token);
+                    if (token.IsCancellationRequested)
+                    {
+                        link.Close(T("ThixGlide wurde beendet.", "ThixGlide was quit."));
+                        return;
+                    }
+
                     if (peer.Fingerprint != computer.Fingerprint && !PairingService.IsTrusted(peer.Fingerprint))
                     {
                         link.Close(T("Unbekannter Schlüssel", "Unknown key"));
@@ -839,7 +845,7 @@ public static class GlideEngine
                 return;
             }
 
-            _ = Task.Run(() => AnswerAsync(client, token), token);
+            BackgroundWork.Run(() => AnswerAsync(client, token), token);
         }
     }
 
@@ -861,10 +867,11 @@ public static class GlideEngine
             if (peer.Purpose is not null)
             {
                 // a connection for files: it never becomes the link, and never asks the person
-                _ = Task.Run(() => TransferService.ServeAsync(peer, frames, client), CancellationToken.None);
+                BackgroundWork.Run(() => TransferService.ServeAsync(peer, frames, client), CancellationToken.None);
                 return;
             }
 
+            token.ThrowIfCancellationRequested(); // stopped while the computers shook hands: nothing is recorded any more
             ComputerService.RecordPeer(peer);
             Adopt(new GlideLink(peer, frames, client, isOutgoing: false));
         }
@@ -934,6 +941,14 @@ public static class GlideEngine
             {
                 link.Send(GlideMessage.PausedState(true));
             }
+        }
+
+        if (!_running)
+        {
+            // stopped at this very moment: Stop did not see the link yet
+            Links.TryRemove(new KeyValuePair<Guid, GlideLink>(id, link));
+            link.Close(T("ThixGlide teilt nicht.", "ThixGlide is not sharing."));
+            return;
         }
 
         link.Start();
@@ -1318,7 +1333,7 @@ public static class GlideEngine
         }
 
         // Leave waits for the catcher: the files are offered first, so the computer of the mouse knows them when it decides
-        _ = Task.Run(async () =>
+        BackgroundWork.Run(async () =>
         {
             var offer = await CatchAsync(input, point.X, point.Y, crossing.Edge, F("Dateien zu „{0}“ ziehen", "Drag files to “{0}”", link.Peer.Name), link.Peer.ComputerId, nudge: true);
             bool still;
@@ -1579,7 +1594,7 @@ public static class GlideEngine
         }
 
         var edgePoint = screens.Clamp(x, y);
-        _ = Task.Run(async () =>
+        BackgroundWork.Run(async () =>
         {
             var offer = await CatchAsync(input, edgePoint.X, edgePoint.Y, crossing.Edge, F("Zu „{0}“ ziehen", "Drag to “{0}”", neighbor.Name), neighbor.Id, nudge: OperatingSystem.IsWindows());
             var (nowX, nowY) = input.PointerPosition;
@@ -1775,11 +1790,12 @@ public static class GlideEngine
     private static void Drop(PeerInfo owner, IncomingOffer offer, int x, int y)
     {
         Drag?.ShowCarried(null, 0, 0);
-        _ = Task.Run(() =>
+        BackgroundWork.Run(() =>
         {
             var folder = DropFolder.At(x, y);
             Log.Info($"Files of {owner.Name} let go at {x},{y}: {(folder is null ? "no folder there, into Downloads" : folder == DropFolder.Desktop ? "onto the desktop" : "into the folder of that window")}");
             TransferService.Fetch(owner, offer, folder ?? TransferService.DefaultFolder);
+            return Task.CompletedTask;
         });
     }
 

@@ -140,7 +140,7 @@ title bar, menu, tray, setup window), SQLite (Microsoft.Data.Sqlite). The app fo
 - **The arrangement** (`Arrangement`, pure): `NeighborOf`, `EdgeBetween`, `FreePlace` (right, left, below, above, ring by ring).
   `ComputerService.EnsureOwnRecord` keeps this computer's record (name, system, IPv4 addresses + machine name, port, key); `RecordPeer` adopts a
   computer met in a handshake (a computer added by its address takes the id of its installation; a new key ends the old pairing); `Move` swaps
-  with a computer on the target place; `ResolveOwnPlace` (after the cloud brought computers): two on one place → the younger record moves.
+  with a computer on the target place; `ResolveOwnPlace` (after everything the cloud had was taken, never between two items): two on one place → the younger record moves.
   Another device's copy of this computer's record only brings place and options (`MergeOwnRecord`).
 
 ## Build / run / test
@@ -161,9 +161,13 @@ title bar, menu, tray, setup window), SQLite (Microsoft.Data.Sqlite). The app fo
   `TransferTests` (offer messages, safe names, the engine against the "Mac" with its own listener: files carried in and let go → the folder under the pointer with
   " (2)" and "../" dropped, an image of its clipboard; files dragged to the edge → offered, held, fetched by it; a stranger refused; copied
   files once per copy), `SyncTests` (two computers against `FakeCloud`: the arrangement, a pairing
-  trusted everywhere, removed everywhere with its local trust, records as JSON, never a private key), `UiTests` (overview and dragging, a
+  trusted everywhere, removed everywhere with its local trust, two computers swapped on a third one, records as JSON, never a private key), `UiTests` (overview and dragging, a
   computer added / edited with errors at fields, pairings, the dialogs, the settings of sharing, every page light/dark with the keys, snapshot,
   word mark, version, tray, colours, the copies) `PlatformTests` (setup, autostart, updates) and `SecureInputTests` (the sign-in service: frames, what it drops, every key fits, greeting, the elevated job checks, UAC asked, sc.exe lines, the words per state, the pipe rights – the real service, helper and a locked session only on real computers). `THIXGLIDE_SCREENSHOTS=<folder>` keeps screenshots.
+- **The end of a test** (`TestData.Dispose`): its windows close (`UiTestApp.CloseWindows`), the engine stops and `BackgroundWork.WaitUntilIdle` waits for the work the
+  engine, the links, the transfers and the discovery started (always `BackgroundWork.Run`, never `_ = Task.Run` there) – a late step wrote a computer of
+  the last test into the data of the next one. An error on the dispatcher is collected (`UiTestApp`) and fails its own test: thrown while Avalonia took the app
+  of a test down, it left the disposed fonts of that test to every UI test after it (`fonts:SystemFonts` not present).
 - **Snapshots:** `dotnet run --project src/ThixGlide -- --snapshot docs/images [--language en]` draws every window headless (light, dark, 1x) with `SampleData`
   (ANNA-PC in the middle, MacBook Air right – paired by request, connected, the mouse there –, Surface left – paired by code –, Wohnzimmer-PC
   above – switched off, not paired –, Büro-Laptop in the network and as a request) and the engine status pinned (`GlideEngine.StatusForSnapshots`):

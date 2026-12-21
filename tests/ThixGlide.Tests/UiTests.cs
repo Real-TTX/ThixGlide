@@ -15,13 +15,74 @@ using ThixGlide.Pages;
 
 namespace ThixGlide.Tests;
 
-/// <summary>The real app (App.axaml, themes, pages) rendered headless with Skia: real pixels, no screen needed.</summary>
+/// <summary>
+/// The real app (App.axaml, themes, pages) rendered headless with Skia: real pixels, no screen needed. Avalonia.Headless makes an app per test and takes it
+/// down after it: the fonts first, then what still waits on the dispatcher. An error of that late work ended the take-down halfway – Avalonia stayed in the
+/// services of that test, and every UI test after it got its disposed fonts ("The given key 'fonts:SystemFonts' was not present"). So a test closes its windows
+/// (<see cref="CloseWindows"/>, by <see cref="TestData"/>), and an error on the dispatcher is collected instead of thrown out of it.
+/// </summary>
 public static class UiTestApp
 {
+    private static readonly List<Window> Windows = [];
+    private static readonly System.Collections.Concurrent.ConcurrentQueue<Exception> Errors = new();
+
+    static UiTestApp()
+    {
+        Window.WindowOpenedEvent.AddClassHandler<Window>((window, _) => Windows.Add(window));
+        Window.WindowClosedEvent.AddClassHandler<Window>((window, _) => Windows.Remove(window));
+    }
+
     public static AppBuilder BuildAvaloniaApp() =>
         AppBuilder.Configure<App>()
             .UseSkia()
-            .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false });
+            .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
+            .AfterPlatformServicesSetup(_ => SynchronizationContext.SetSynchronizationContext(null)) // never the one of a test before
+            .AfterSetup(_ =>
+            {
+                Windows.Clear();
+                Dispatcher.UIThread.UnhandledException += (_, args) =>
+                {
+                    Errors.Enqueue(args.Exception);
+                    args.Handled = true;
+                };
+            });
+
+    /// <summary>Closes what a UI test left open and runs what that leaves on the dispatcher (nothing to do in the other tests).</summary>
+    internal static void CloseWindows()
+    {
+        if (Application.Current is null)
+        {
+            Windows.Clear(); // no UI test: the app of the last one is gone, and its windows with it
+            return;
+        }
+
+        foreach (var window in Windows.ToList())
+        {
+            if (window is MainWindow main)
+            {
+                main.IsExiting = true;
+            }
+
+            window.Close();
+        }
+
+        Windows.Clear();
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    /// <summary>A test begins: what failed while the app of the one before was taken down is not its own (that work had no data and no fonts any more).</summary>
+    internal static void ForgetErrors() => Errors.Clear();
+
+    /// <summary>An error on the dispatcher fails the test it belongs to.</summary>
+    internal static void ThrowErrors()
+    {
+        var errors = Errors.ToList();
+        Errors.Clear();
+        if (errors.Count > 0)
+        {
+            throw new AggregateException("Errors on the dispatcher during the test", errors);
+        }
+    }
 }
 
 /// <summary>
@@ -32,6 +93,18 @@ public static class UiTestApp
 public sealed class UiTests
 {
     private static readonly string? ShotFolder = Environment.GetEnvironmentVariable("THIXGLIDE_SCREENSHOTS");
+
+    [Fact]
+    public async Task Work_that_fails_after_a_UI_test_leaves_the_next_one_its_fonts()
+    {
+        var session = HeadlessUnitTestSession.GetOrStartForAssembly(typeof(UiTestApp).Assembly);
+        await session.Dispatch(() =>
+        {
+            new Window().Show();
+            Dispatcher.UIThread.Post(() => throw new InvalidOperationException("late"), DispatcherPriority.Background);
+        }, CancellationToken.None);
+        await session.Dispatch(() => new Window().Show(), CancellationToken.None);
+    }
 
     [AvaloniaFact]
     public void Anwendung_ins_Tray_minimieren_turned_off_takes_the_tray_icon_away_and_closing_ends_ThixGlide()

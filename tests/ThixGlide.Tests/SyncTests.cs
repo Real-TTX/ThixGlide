@@ -71,6 +71,29 @@ public sealed class SyncTests : IDisposable
     }
 
     [Fact]
+    public async Task Two_computers_swapped_on_a_third_one_stand_there_on_every_computer()
+    {
+        _anna.Use();
+        await _anna.ConnectAsync();
+        var mac = ComputerService.Create(new ComputerInput { Addresses = "192.168.178.50", Name = "MacBook Air" });
+        Assert.Equal((1, 0), (mac.Column, mac.Row));
+        await _anna.SyncAsync();
+        await _laptop.ConnectAsync();
+        var laptopId = ComputerService.Self().Id;
+        await _laptop.SyncAsync();
+        await _anna.SyncAsync();
+        var before = ComputerService.Get(laptopId)!;
+        Assert.NotEqual((1, 0), (before.Column, before.Row));
+
+        // the laptop takes the place of the Mac: the Mac arrives there first, on the laptop's old place, and the laptop must not step aside for it
+        ComputerService.Move(laptopId, 1, 0);
+        await _anna.SyncAsync();
+        await _laptop.SyncAsync();
+        var (laptop, moved) = (ComputerService.Get(laptopId)!, ComputerService.Get(mac.Id)!);
+        Assert.Equal(((1, 0), (before.Column, before.Row)), ((laptop.Column, laptop.Row), (moved.Column, moved.Row)));
+    }
+
+    [Fact]
     public async Task A_pairing_made_on_one_computer_is_trusted_on_every_computer_of_the_account()
     {
         _anna.Use();

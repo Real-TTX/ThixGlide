@@ -32,7 +32,10 @@ internal static class GlideSyncItems
 
     public static int OrderOf(SyncItemDto item) => EntityKinds.FromCollection(item.Collection) is { } kind ? (int)kind : int.MaxValue;
 
-    /// <summary>Applies an item of the cloud here (when it is newer than what this computer has).</summary>
+    /// <summary>
+    /// Applies an item of the cloud here (when it is newer than what this computer has). After the last one of a round comes
+    /// <see cref="ComputerService.ResolveOwnPlace"/>.
+    /// </summary>
     public static void Apply(SyncItemDto item)
     {
         if (EntityKinds.FromCollection(item.Collection) is not { } kind || !Guid.TryParse(item.Key, out var id))
@@ -79,9 +82,5 @@ internal static class GlideSyncItems
 
         GlideStore.Save(entity with { UpdateDate = item.UpdatedAt }, SyncState.Synced);
         DataEvents.Raise(kind, id, isRemote: true);
-        if (entity is Computer)
-        {
-            ComputerService.ResolveOwnPlace();
-        }
     }
 }
