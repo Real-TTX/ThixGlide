@@ -167,7 +167,8 @@ title bar, menu, tray, setup window), SQLite (Microsoft.Data.Sqlite). The app fo
 - **The end of a test** (`TestData.Dispose`): its windows close (`UiTestApp.CloseWindows`), the engine stops and `BackgroundWork.WaitUntilIdle` waits for the work the
   engine, the links, the transfers and the discovery started (always `BackgroundWork.Run`, never `_ = Task.Run` there) – a late step wrote a computer of
   the last test into the data of the next one. An error on the dispatcher is collected (`UiTestApp`) and fails its own test: thrown while Avalonia took the app
-  of a test down, it left the disposed fonts of that test to every UI test after it (`fonts:SystemFonts` not present).
+  of a test down, it left the disposed fonts of that test to every UI test after it (`fonts:SystemFonts` not present). Avalonia reports a UI test as done before
+  its app is down; the next test waits for that (`UiTestApp.BeginTest`), else both work on the same pages.
 - **Snapshots:** `dotnet run --project src/ThixGlide -- --snapshot docs/images [--language en]` draws every window headless (light, dark, 1x) with `SampleData`
   (ANNA-PC in the middle, MacBook Air right – paired by request, connected, the mouse there –, Surface left – paired by code –, Wohnzimmer-PC
   above – switched off, not paired –, Büro-Laptop in the network and as a request) and the engine status pinned (`GlideEngine.StatusForSnapshots`):

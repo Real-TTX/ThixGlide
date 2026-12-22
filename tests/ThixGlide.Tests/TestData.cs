@@ -18,9 +18,9 @@ internal sealed class TestData : IDisposable
 {
     public TestData()
     {
+        UiTestApp.BeginTest();
         Folder = Path.Combine(Path.GetTempPath(), "thixglide-tests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Folder);
-        UiTestApp.ForgetErrors();
         GlideEngine.Stop();
         GlideStore.Close();
         AppPaths.UseDirectoryForTests(Folder);
