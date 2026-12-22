@@ -25,6 +25,7 @@ public static class UiTestApp
 {
     private static readonly List<Window> Windows = [];
     private static readonly System.Collections.Concurrent.ConcurrentQueue<Exception> Errors = new();
+    private static Thread? _appThread;
 
     static UiTestApp()
     {
@@ -39,6 +40,7 @@ public static class UiTestApp
             .AfterPlatformServicesSetup(_ => SynchronizationContext.SetSynchronizationContext(null)) // never the one of a test before
             .AfterSetup(_ =>
             {
+                _appThread = Thread.CurrentThread;
                 Windows.Clear();
                 Dispatcher.UIThread.UnhandledException += (_, args) =>
                 {
@@ -70,8 +72,20 @@ public static class UiTestApp
         Dispatcher.UIThread.RunJobs();
     }
 
-    /// <summary>A test begins: what failed while the app of the one before was taken down is not its own (that work had no data and no fonts any more).</summary>
-    internal static void ForgetErrors() => Errors.Clear();
+    /// <summary>
+    /// A test begins. Avalonia reports a UI test as done before it takes its app down, and meanwhile every thread counts as the UI thread: the next test
+    /// drew the pages of that app at the same time ("Call from invalid thread"). So a test waits until the app is gone, and what failed until then is not its
+    /// own (that work had no data and no fonts any more). A UI test runs on the thread of the app and has its own.
+    /// </summary>
+    internal static void BeginTest()
+    {
+        if (Thread.CurrentThread != _appThread && !SpinWait.SpinUntil(() => Application.Current is null, TimeSpan.FromSeconds(30)))
+        {
+            throw new TimeoutException("The app of the UI test before is still there");
+        }
+
+        Errors.Clear();
+    }
 
     /// <summary>An error on the dispatcher fails the test it belongs to.</summary>
     internal static void ThrowErrors()
@@ -104,6 +118,27 @@ public sealed class UiTests
             Dispatcher.UIThread.Post(() => throw new InvalidOperationException("late"), DispatcherPriority.Background);
         }, CancellationToken.None);
         await session.Dispatch(() => new Window().Show(), CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task The_next_test_begins_only_when_the_app_of_a_UI_test_is_down()
+    {
+        using (new TestData())
+        {
+            // the first one of a run takes longer than the late work below
+        }
+
+        using var late = new ManualResetEventSlim();
+        var session = HeadlessUnitTestSession.GetOrStartForAssembly(typeof(UiTestApp).Assembly);
+        await session.Dispatch(() => Dispatcher.UIThread.Post(() =>
+        {
+            Thread.Sleep(300);
+            late.Set();
+        }, DispatcherPriority.Background), CancellationToken.None);
+
+        using var data = new TestData();
+        Assert.True(late.IsSet);
+        Assert.Null(Application.Current);
     }
 
     [AvaloniaFact]
