@@ -14,6 +14,7 @@ digits, five minutes, used once, five wrong tries end it). **MatCloud** (sibling
 every computer of the account: a computer allowed once is never asked again by any of them. Private keys never leave a computer. UI in
 **German and English** (MatDesign docs/LANGUAGES.md): the system decides, the setting Sprache/Language (Allgemein) overrides it at the next start;
 code, comments and identifiers English.
+The sign-in at MatCloud starts with `https://matcloud.info` (`SyncService.DefaultServerUrl`) while no cloud was used yet; the address used before stays, also after signing out.
 
 Tray-Standard (entschieden 13.12.2026): "Anwendung ins Tray minimieren" on and the autostart on (the glide runs in the
 background on every computer); a settings.json without the value keeps the default (no migration).
