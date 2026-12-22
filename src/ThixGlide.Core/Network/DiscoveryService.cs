@@ -66,9 +66,10 @@ public static class DiscoveryService
     public static void Start(int tcpPort)
     {
         Stop();
+        UdpClient socket;
         try
         {
-            var socket = new UdpClient(AddressFamily.InterNetwork) { EnableBroadcast = true };
+            socket = new UdpClient(AddressFamily.InterNetwork) { EnableBroadcast = true };
             socket.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
             socket.Client.Bind(new IPEndPoint(IPAddress.Any, tcpPort + 1));
             _socket = socket;
@@ -81,8 +82,8 @@ public static class DiscoveryService
 
         _stop = new CancellationTokenSource();
         var token = _stop.Token;
-        _ = Task.Run(() => ReceiveAsync(_socket, token), token);
-        _ = Task.Run(() => AnnounceAsync(_socket, tcpPort, token), token);
+        BackgroundWork.Run(() => ReceiveAsync(socket, token), token);
+        BackgroundWork.Run(() => AnnounceAsync(socket, tcpPort, token), token);
     }
 
     public static void Stop()

@@ -499,6 +499,8 @@ public static class SyncService
                 GlideSyncItems.Apply(result.Current);
             }
         }
+
+        ComputerService.ResolveOwnPlace();
     }
 
     private static void MarkLocalOnly(PendingRow row) => GlideStore.SetSyncState(row.Kind, row.Id, SyncState.LocalOnly);
@@ -519,6 +521,7 @@ public static class SyncService
             SettingsService.UpdateCloud(cloud => cloud with { LastRevision = Math.Max(cloud.LastRevision, reached) });
             if (!changes.HasMore || changes.Items.Count == 0)
             {
+                ComputerService.ResolveOwnPlace();
                 return;
             }
         }

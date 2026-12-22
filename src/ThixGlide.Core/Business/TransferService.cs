@@ -225,7 +225,7 @@ public static class TransferService
             return;
         }
 
-        _ = Task.Run(async () =>
+        BackgroundWork.Run(async () =>
         {
             FrameStream? frames = null;
             TcpClient? client = null;
@@ -260,7 +260,7 @@ public static class TransferService
         Add(transfer);
         var stop = new CancellationTokenSource();
         Running[transfer.Id] = stop;
-        _ = Task.Run(async () =>
+        BackgroundWork.Run(async () =>
         {
             FrameStream? frames = null;
             TcpClient? client = null;
