@@ -7,7 +7,8 @@ namespace ThixGlide.Core.Infrastructure;
 
 /// <summary>
 /// Keeps secrets (the device token of the cloud, the passwords of SMB shares) where only this user can read them: Windows DPAPI (the protected value lives in
-/// settings.json), macOS Keychain (generic password "info.schmoldt.thixglide.cloud"). No secret ever goes into a log.
+/// settings.json), macOS Keychain (generic password "info.schmoldt.thixglide.cloud"). No secret ever goes into a log
+/// or onto a command line, which every process of the computer may read (<see cref="MacKeychain"/>).
 /// </summary>
 internal static class TokenStore
 {
@@ -38,7 +39,7 @@ internal static class TokenStore
 
         if (OperatingSystem.IsMacOS())
         {
-            RunSecurity("add-generic-password", "-U", "-a", account, "-s", KeychainService, "-w", token);
+            MacKeychain.OfThisUser.Save(KeychainService, account, token);
             return "";
         }
 
@@ -64,8 +65,7 @@ internal static class TokenStore
 
             if (OperatingSystem.IsMacOS())
             {
-                var token = RunSecurity("find-generic-password", "-a", account, "-s", KeychainService, "-w").Trim();
-                return token.Length == 0 ? null : token;
+                return MacKeychain.OfThisUser.Read(KeychainService, account);
             }
 
             return protectedValue.Length == 0 ? null : Encoding.UTF8.GetString(Convert.FromBase64String(protectedValue));
@@ -93,11 +93,11 @@ internal static class TokenStore
         {
             try
             {
-                RunSecurity("delete-generic-password", "-a", account, "-s", KeychainService);
+                MacKeychain.OfThisUser.Delete(KeychainService, account);
             }
-            catch (InvalidOperationException)
+            catch (InvalidOperationException exception)
             {
-                // not there
+                Log.Warning($"A secret could not be removed: {exception.Message}");
             }
         }
     }
@@ -132,29 +132,4 @@ internal static class TokenStore
     [SupportedOSPlatform("windows")]
     private static string Unprotect(byte[] data) =>
         Encoding.UTF8.GetString(ProtectedData.Unprotect(data, Entropy, DataProtectionScope.CurrentUser));
-
-    private static string RunSecurity(params string[] arguments)
-    {
-        var startInfo = new ProcessStartInfo("/usr/bin/security")
-        {
-            UseShellExecute = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-        };
-        foreach (var argument in arguments)
-        {
-            startInfo.ArgumentList.Add(argument);
-        }
-
-        using var process = Process.Start(startInfo) ?? throw new InvalidOperationException("security could not be started");
-        var output = process.StandardOutput.ReadToEnd();
-        process.StandardError.ReadToEnd();
-        process.WaitForExit();
-        if (process.ExitCode != 0)
-        {
-            throw new InvalidOperationException($"security {arguments[0]} failed ({process.ExitCode})");
-        }
-
-        return output;
-    }
 }
