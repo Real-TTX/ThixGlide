@@ -371,3 +371,4 @@ jobs:
           for arch in arm64 x64; do cp "ThixGlide-macOS-${arch}.dmg" "ThixGlide-${version}-macOS-${arch}.dmg"; done
           gh release create "v${version}" --target "$GITHUB_SHA" --title "ThixGlide ${version}" --generate-notes \
             "ThixGlideSetup-${version}.exe" "ThixGlide-${version}-macOS-arm64.dmg" "ThixGlide-${version}-macOS-x64.dmg"
+          gh release upload "v${version}" *-linux-x64.tar.gz
