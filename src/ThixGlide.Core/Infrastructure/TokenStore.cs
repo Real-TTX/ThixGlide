@@ -42,6 +42,12 @@ internal static class TokenStore
             return "";
         }
 
+        if (OperatingSystem.IsLinux())
+        {
+            Business.LinuxApp.SaveSecret(KeychainService, account, token);
+            return "";
+        }
+
         return Convert.ToBase64String(Encoding.UTF8.GetBytes(token));
     }
 
@@ -68,6 +74,11 @@ internal static class TokenStore
                 return token.Length == 0 ? null : token;
             }
 
+            if (OperatingSystem.IsLinux())
+            {
+                return Business.LinuxApp.ReadSecret(KeychainService, account);
+            }
+
             return protectedValue.Length == 0 ? null : Encoding.UTF8.GetString(Convert.FromBase64String(protectedValue));
         }
         catch (Exception exception) when (exception is CryptographicException or FormatException or InvalidOperationException or IOException)
@@ -86,6 +97,12 @@ internal static class TokenStore
                 TestTokens.Remove(TestKey(account));
             }
 
+            return;
+        }
+
+        if (OperatingSystem.IsLinux())
+        {
+            Business.LinuxApp.DeleteSecret(KeychainService, account);
             return;
         }
 

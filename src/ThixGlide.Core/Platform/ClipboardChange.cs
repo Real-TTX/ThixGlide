@@ -27,6 +27,11 @@ public static partial class ClipboardChange
                     var board = ObjC.Send(ObjC.Class("NSPasteboard"), ObjC.Selector("generalPasteboard"));
                     return board == IntPtr.Zero ? 0 : ObjC.SendInteger(board, ObjC.Selector("changeCount")) + 1;
                 }
+
+                if (OperatingSystem.IsLinux())
+                {
+                    return LinuxDesk.Changes;
+                }
             }
             catch (Exception exception) when (exception is EntryPointNotFoundException or DllNotFoundException)
             {

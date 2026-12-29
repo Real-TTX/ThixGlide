@@ -118,6 +118,25 @@ public static class KeyMap
     /// <summary>The virtual key code to type a usage on macOS (null: the Mac has no such key).</summary>
     public static int? ToMac(ushort usage) => ByUsage.TryGetValue(usage, out var entry) && entry.MacKey >= 0 ? entry.MacKey : null;
 
+    /// <summary>The keys whose number in the kernel (evdev) differs from the scan code of set 1.</summary>
+    private static readonly Dictionary<int, ushort> LinuxOnly = new()
+    {
+        [69] = NumLock, [89] = 0x87, [92] = 0x8A, [93] = 0x88, [94] = 0x8B, [96] = 0x58, [97] = RightControl, [98] = 0x54, [99] = 0x46, [100] = RightAlt, [102] = 0x4A, [103] = 0x52, [104] = 0x4B, [105] = 0x50,
+        [106] = 0x4F, [107] = 0x4D, [108] = 0x51, [109] = 0x4E, [110] = 0x49, [111] = 0x4C, [113] = 0x7F, [114] = 0x81, [115] = 0x80, [117] = 0x67, [119] = Pause, [121] = 0x85, [124] = 0x89, [125] = LeftGui,
+        [126] = RightGui, [127] = 0x65, [183] = 0x68, [184] = 0x69, [185] = 0x6A, [186] = 0x6B, [187] = 0x6C, [188] = 0x6D, [189] = 0x6E, [190] = 0x6F, [191] = 0x70, [192] = 0x71, [193] = 0x72, [194] = 0x73,
+    };
+
+    private static readonly Dictionary<ushort, int> ToLinuxCode = Entries.Where(entry => entry is { WindowsExtended: false, WindowsScan: > 0 and <= 88 } && entry.Usage != Pause).Select(entry => (entry.Usage, Code: (int)entry.WindowsScan))
+        .Concat(LinuxOnly.Select(entry => (Usage: entry.Value, Code: entry.Key))).ToDictionary(entry => entry.Usage, entry => entry.Code);
+
+    private static readonly Dictionary<int, ushort> FromLinuxCode = ToLinuxCode.ToDictionary(entry => entry.Value, entry => entry.Key);
+
+    /// <summary>The usage of a key read on Linux (its number in the kernel; X11 counts 8 more); 0: unknown.</summary>
+    public static ushort FromLinux(int code) => FromLinuxCode.GetValueOrDefault(code);
+
+    /// <summary>The number of the key in the kernel to type a usage on Linux (null: there is no such key).</summary>
+    public static int? ToLinux(ushort usage) => ToLinuxCode.TryGetValue(usage, out var code) ? code : null;
+
     public static bool IsModifier(ushort usage) => usage is >= LeftControl and <= RightGui;
 
     /// <summary>Ctrl becomes Cmd (Windows key) and the other way round – for a computer where the person wants the shortcuts of their keyboard.</summary>

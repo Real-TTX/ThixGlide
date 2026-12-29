@@ -42,7 +42,7 @@ public interface IInputSink
 /// <summary>
 /// The input of one system: reading mouse and keyboard (and swallowing them while the mouse is elsewhere), and typing what another computer sends.
 /// Windows: low-level hooks and SendInput (<see cref="WindowsInput"/>); macOS: an event tap and CGEventPost (<see cref="MacInput"/>, needs the
-/// permission "Bedienungshilfen"); everywhere else and in tests: <see cref="NullInput"/>.
+/// permission "Bedienungshilfen"); Linux: XInput 2 and XTest (<see cref="LinuxInput"/>, X11 only); everywhere else and in tests: <see cref="NullInput"/>.
 /// </summary>
 public interface IInputPlatform : IDisposable
 {
@@ -105,7 +105,7 @@ public static class InputPlatforms
             return new WindowsInput();
         }
 
-        return OperatingSystem.IsMacOS() ? new MacInput() : new NullInput(T("Dieses System wird nicht unterstützt.", "This system is not supported."));
+        return OperatingSystem.IsMacOS() ? new MacInput() : OperatingSystem.IsLinux() ? new LinuxInput() : new NullInput(T("Dieses System wird nicht unterstützt.", "This system is not supported."));
     }
 
     /// <summary>Tests put a recording layer in.</summary>
