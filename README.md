@@ -75,6 +75,7 @@ $1
 - **macOS:** `ThixGlide-macOS-arm64.dmg` (Apple Silicon) bzw. `-x64.dmg` (Intel), ThixGlide nach „Programme“ ziehen. Ohne Developer-ID-Signatur
   fragt Gatekeeper einmal (Rechtsklick › Öffnen). ThixGlide braucht die Erlaubnis **„Bedienungshilfen“** (Systemeinstellungen › Datenschutz &
   Sicherheit), um Maus und Tastatur zu lesen und zu steuern – Einstellungen › Teilen › „Erlauben …“ führt hin.
+- **Linux** (x64): `ThixGlide-linux-x64.tar.gz` entpacken und `./install.sh` starten – ohne Root-Rechte; `./install.sh --remove` entfernt es wieder. Volle Funktion in einer X11-Sitzung, unter Wayland eingeschränkt.
 
 ThixGlide muss auf **jedem** Computer laufen. Die Firewall muss **TCP 24860** (Verbindungen), **UDP 24860** (die Bewegungen der Maus) und
 **UDP 24861** (Suche im Netzwerk) durchlassen; der Port ist einstellbar. Ohne UDP 24860 gleitet die Maus auch, aber über die Verbindung – im
