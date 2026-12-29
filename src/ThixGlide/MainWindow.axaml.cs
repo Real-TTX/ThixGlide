@@ -211,11 +211,15 @@ public partial class MainWindow : MatWindow
         PageHost.Content = _about.Value;
     }
 
+    /// <summary>The person closes the window. Not so when ThixGlide ends, and when the system logs off or restarts: a window that stays open would refuse that for the whole computer.</summary>
+    internal static bool HidesInsteadOfClosing(WindowCloseReason reason, bool isExiting) =>
+        !isExiting && reason is not (WindowCloseReason.ApplicationShutdown or WindowCloseReason.OSShutdown);
+
     protected override void OnClosing(WindowClosingEventArgs e)
     {
         // The X (and Alt+F4) only hides: ThixGlide keeps running in the tray / menu bar and the mouse keeps gliding – unless "Anwendung
         // ins Tray minimieren" is off: then it ends.
-        if (!IsExiting)
+        if (HidesInsteadOfClosing(e.CloseReason, IsExiting))
         {
             e.Cancel = true;
             CloseToTrayOrExit();
