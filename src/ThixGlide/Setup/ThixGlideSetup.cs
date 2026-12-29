@@ -101,8 +101,8 @@ internal static class ThixGlideSetup
                 // SETUP-03: for the user, without administrator rights, and where to. The folder on a line of its own: wrapped
                 // inside a sentence the path breaks after "C:".
                 MatSetupStep.Welcome(
-                    T("ThixGlide teilt Maus und Tastatur zwischen deinen Computern: Zeiger über den Rand bewegen und am Nachbarn weiterarbeiten – Windows und Mac, verschlüsselt, einmal gekoppelt.",
-                        "ThixGlide shares mouse and keyboard between your computers: move the pointer over the edge and go on working on the neighbor – Windows and Mac, encrypted, paired once."),
+                    T("ThixGlide teilt Maus und Tastatur zwischen deinen Computern: Zeiger über den Rand bewegen und am Nachbarn weiterarbeiten – Windows, Mac und Linux, verschlüsselt, einmal gekoppelt.",
+                        "ThixGlide shares mouse and keyboard between your computers: move the pointer over the edge and go on working on the neighbor – Windows, Mac and Linux, encrypted, paired once."),
                     Note(F("Wird für dein Benutzerkonto installiert – ohne Administratorrechte – nach\n{0}", "Installed for your user account – without administrator rights – to\n{0}", programFolder))),
                 MatSetupStep.WithOptions(null, [.. Options()]),
             ],
