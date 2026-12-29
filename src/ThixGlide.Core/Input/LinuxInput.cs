@@ -110,7 +110,7 @@ public sealed unsafe class LinuxInput : IInputPlatform
         Problem = null;
         if (Environment.GetEnvironmentVariable("XDG_SESSION_TYPE") == "wayland" || Environment.GetEnvironmentVariable("WAYLAND_DISPLAY") is { Length: > 0 })
         {
-            Problem = T("ThixGlide braucht unter Linux eine X11-Sitzung. Melde dich ab und wähle bei der Anmeldung zum Beispiel „Ubuntu unter Xorg“.", "On Linux, ThixGlide needs an X11 session. Sign out and choose for example “Ubuntu on Xorg” when you sign in.");
+            Problem = T("ThixGlide braucht unter Linux eine X11-Sitzung, zum Beispiel Xfce, Cinnamon oder „Plasma (X11)“.", "On Linux, ThixGlide needs an X11 session, for example Xfce, Cinnamon or “Plasma (X11)”.");
             Log.Warning("Input: a Wayland session");
             return false;
         }
