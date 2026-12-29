@@ -4,7 +4,7 @@ Guidance for working in this repository. Keep it in sync with the code: update i
 
 ## What ThixGlide is
 
-**One mouse and keyboard for several computers** (a software KVM like Synergy / Mouse without Borders) for Windows and macOS: a desktop app
+**One mouse and keyboard for several computers** (a software KVM like Synergy / Mouse without Borders) for Windows, macOS and Linux: a desktop app
 with a window and a tray / menu bar icon that runs on every computer. Move the pointer past an edge of the screen and mouse, keyboard, wheel and
 the clipboard (text, an image, copied files) work on the computer next to it in the **arrangement** (a grid of computers: `Column` / `Row`; the neighbour of an
 edge is the computer in the next column / row). Ctrl+Alt+Esc brings them back. Computers **pair once** – by a **request** (typed IP address;
@@ -200,6 +200,11 @@ title bar, menu, tray, setup window), SQLite (Microsoft.Data.Sqlite). The app fo
 - `THIXGLIDE_DATA_DIR=<folder>` runs an own instance with its own data (its own key: another computer). Two instances on one machine need two ports.
 - `scripts/package-macos.sh` builds `ThixGlide.app` (Dock icon, usage descriptions, ad-hoc signature), the update zip and the dmg. Whether the
   app shows in the Dock is not in Info.plist: "Anwendung ins Tray minimieren" decides at run time (`TrayBehavior`).
+- **Linux** (x86-64): `scripts/package-linux.sh` builds `ThixGlide-linux-x64.tar.gz` with its `install.sh` (no root, `~/.local/opt/ThixGlide`;
+  the app's own values in `scripts/linux-app.conf`), `scripts/smoke-linux.sh` installs and starts it on an empty desktop in the CI job
+  `linux`. `Input/LinuxInput` (XInput 2, XTest) works only in an X11 session: Wayland lets no program read or send the input of others,
+  `Problem` says so. The three scripts and `LinuxApp.cs`, `LinuxDesk.cs` are COPIES from MatLauncher (`tools/linux`; package, places and
+  limits: its docs/LINUX.md): never edit them here, change them there and run `node tools/linux/copy.mjs ../ThixGlide`.
 - macOS cannot be run here: `docs/MACOS-CHECKS.md` lists what the owner checks on a Mac.
 
 ## Map
@@ -276,7 +281,7 @@ tests/ThixGlide.Tests    CoreTests, TransferTests, SyncTests, UiTests, PlatformT
 - Branches: `main` = release, `dev` = nightly. **Commits are authored by Matthias Schmoldt only – no co-author trailers, no other
   names, no "generated with" lines.**
 - `.github/workflows/desktop.yml`: Windows (test, publish win-x64 single file = `ThixGlideSetup.exe`, self test), macOS (test, publish
-  osx-arm64 + osx-x64, `package-macos.sh` → dmg/zip), publish (manifest `thixglide-update.json` with `installer`, rolling releases
+  osx-arm64 + osx-x64, `package-macos.sh` → dmg/zip), Linux (test, publish linux-x64, `package-linux.sh` → tar.gz, `smoke-linux.sh`), publish (manifest `thixglide-update.json` with `installer`, rolling releases
   `release-channel` / `nightly-channel`, versioned release `v<version>` on main). GitHub Actions must be enabled for the repository
   (Settings › Actions › General) before the first push builds anything; `gh workflow run desktop.yml --ref dev` works before that.
 - MatCloud knows the app id `glide` since contract 1.20.0.
