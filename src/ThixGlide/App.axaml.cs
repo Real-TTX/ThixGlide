@@ -630,9 +630,14 @@ internal sealed class AvaloniaClipboard : IClipboardBridge
 
     public async Task SetFilesAsync(IReadOnlyList<string> paths) => await Dispatcher.UIThread.InvokeAsync(async () =>
     {
-        if (Clipboard() is not { } clipboard || App.Instance.MainWindow is not { } window || TopLevel.GetTopLevel(window)?.StorageProvider is not { } storage)
+        if (Clipboard() is not { } clipboard || App.Instance.MainWindow is not { } window || TopLevel.GetTopLevel(window) is not { StorageProvider: { } storage } top)
         {
             return;
+        }
+
+        if (OperatingSystem.IsLinux() && top.TryGetPlatformHandle()?.HandleDescriptor == "XID" && await Task.Run(() => Core.Platform.LinuxDesk.WriteFiles(paths)))
+        {
+            return; // Avalonia's own list of files arrives empty there
         }
 
         var items = new List<Avalonia.Platform.Storage.IStorageItem>();

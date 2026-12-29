@@ -69,7 +69,7 @@ title bar, menu, tray, setup window), SQLite (Microsoft.Data.Sqlite). The app fo
   go → the catcher hides, the drag goes on here. Let go at the edge already → nothing is carried. **The clipboard** (`SendClipboardAsync`):
   copied files (≤ 200 MB) or an image (PNG) are offered and fetched at once into `temp/clipboard`, then put on the clipboard there; text as
   before. What another computer put there is not sent back, files/images go once per content (`ClipboardChange`: Windows sequence number,
-  macOS change count).
+  macOS change count, Linux `LinuxDesk.ChangesNow`). Files go on the clipboard of Linux with `LinuxDesk.WriteFiles`: Avalonia offers an empty list there.
 - **Who may connect** (`PairingService.Decide`, the permission check in the business layer): sharing off → Refused; a code proof → right code
   pairs (`PairingMethod.Code`), wrong counts; paired (a synced `Pairing` of the two fingerprints, or `AppSettings.TrustedComputers` kept without
   the cloud) → Accepted; requests off or configuration locked → Refused; else a `PairingRequest` (event → `PairingRequestDialog`, also with the
@@ -192,7 +192,7 @@ title bar, menu, tray, setup window), SQLite (Microsoft.Data.Sqlite). The app fo
 - **The MatCloud contract** (`src/ThixGlide.Core/MatCloud/`) is a COPY: never edit it here. Change it in MatCloud and copy it again with
   `node ../MatCloud/tools/contract-copy.js src/ThixGlide.Core`; `UiTests.The_copy_of_the_MatCloud_contract_is_unchanged` holds it. ThixGlide was
   registered with contract 1.20.0 (app id `glide`).
-- **MatDesktop** (`src/ThixGlide/MatDesktop/`) is a COPY from MatDesign (0.6.4): never edit it here; `UiTests.The_copy_of_MatDesktop_is_unchanged`.
+- **MatDesktop** (`src/ThixGlide/MatDesktop/`) is a COPY from MatDesign (0.6.8): never edit it here; `UiTests.The_copy_of_MatDesktop_is_unchanged`.
   The macOS menu of the program is MatDesktop's (`DisableDefaultApplicationMenuItems = true` in the MacOSPlatformOptions of `Program.BuildAvaloniaApp` – not `UseMatAppMenu()`: Avalonia keeps only the last options of a type –, `MatAppMenu.Install` in `App.Initialize`):
   "Über ThixGlide" opens the About page, "Einstellungen …" (⌘,) the settings page – both bring the main window to the front first –, "ThixGlide beenden" (⌘Q) the end of the tray's "Beenden".
 - Icons: `cd tools && npm install && node render-icons.js` renders `branding/*.svg` into `branding/png` and `src/ThixGlide/Assets`

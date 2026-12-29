@@ -30,7 +30,7 @@ public static partial class ClipboardChange
 
                 if (OperatingSystem.IsLinux())
                 {
-                    return LinuxDesk.Changes;
+                    return LinuxDesk.ChangesNow;
                 }
             }
             catch (Exception exception) when (exception is EntryPointNotFoundException or DllNotFoundException)

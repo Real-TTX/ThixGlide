@@ -29,7 +29,7 @@ internal static unsafe class LinuxDesk
     private static int _wake = -1, _fixesEvent;
     private static volatile int _lastError;
     private static long _changes;
-    private static (byte[]? Text, byte[]? Png) _own;
+    private static (byte[]? Text, byte[]? Png, string[]? Files) _own;
     private static bool _isOwner;
     private static (int Code, uint Modifiers, Action Pressed)? _shortcut;
     private static volatile bool _isSuspended;
@@ -93,6 +93,13 @@ internal static unsafe class LinuxDesk
     /// <summary>A number that changes with the clipboard; 0 without an X server.</summary>
     public static long Changes => IsThere ? Interlocked.Read(ref _changes) : 0;
 
+    /// <summary>The same number with every change up to this moment counted, also one that this program just made through Avalonia: it asks the X server.</summary>
+    public static long ChangesNow => !IsThere ? 0 : Ask(() =>
+    {
+        CatchUp();
+        return Interlocked.Read(ref _changes);
+    });
+
     public static LinuxClip Read(bool withPicture) => !IsThere ? new LinuxClip(null, null, false) : Ask(() =>
     {
         if (_isOwner)
@@ -114,19 +121,19 @@ internal static unsafe class LinuxDesk
     }) ?? new LinuxClip(null, null, false);
 
     /// <summary>Puts a text or a picture (PNG) on the clipboard; it is there as long as the app runs, or the clipboard manager of the desktop keeps it.</summary>
-    public static void Write(string? text, byte[]? png)
+    public static void Write(string? text, byte[]? png) => Offer((text is null ? null : Encoding.UTF8.GetBytes(text), png, null));
+
+    /// <summary>Puts files and folders on the clipboard, for a file manager to paste. (Avalonia 11.3 offers files too, but its list arrives empty: it reads the text before the writer has written it.)</summary>
+    public static bool WriteFiles(IEnumerable<string> paths) => Offer((null, null, [.. paths.Select(path => "file://" + string.Join('/', path.Split('/').Select(Uri.EscapeDataString)))]));
+
+    private static bool Offer((byte[]? Text, byte[]? Png, string[]? Files) what) => IsThere && Ask(() =>
     {
-        if (IsThere)
-        {
-            Ask(() =>
-            {
-                _own = (text is null ? null : Encoding.UTF8.GetBytes(text), png);
-                XSetSelectionOwner(_display, Atom("CLIPBOARD"), _window, 0);
-                _isOwner = XGetSelectionOwner(_display, Atom("CLIPBOARD")) == _window;
-                return true;
-            });
-        }
-    }
+        _own = what;
+        XSetSelectionOwner(_display, Atom("CLIPBOARD"), _window, 0);
+        _isOwner = XGetSelectionOwner(_display, Atom("CLIPBOARD")) == _window;
+        CatchUp(); // its own change is counted before anybody asks
+        return _isOwner;
+    });
 
     // ---------------------------------------------------------------- the window in front
 
@@ -297,7 +304,8 @@ internal static unsafe class LinuxDesk
         }
         catch (Exception exception) when (exception is DllNotFoundException or EntryPointNotFoundException)
         {
-            return; // no X11 on this computer
+            _display = IntPtr.Zero;
+            return; // no X11 on this computer, or not all of it
         }
         finally
         {
@@ -333,6 +341,18 @@ internal static unsafe class LinuxDesk
         }
     }
 
+    /// <summary>Handles everything the X server has sent up to now.</summary>
+    private static void CatchUp()
+    {
+        var data = stackalloc long[24];
+        XSync(_display, 0);
+        while (XPending(_display) > 0)
+        {
+            XNextEvent(_display, data);
+            Handle(data);
+        }
+    }
+
     private static void Handle(long* data)
     {
         var type = *(int*)data;
@@ -344,7 +364,7 @@ internal static unsafe class LinuxDesk
         {
             Interlocked.Increment(ref _changes);
         }
-        else if (type == SelectionClear)
+        else if (type == SelectionClear && XGetSelectionOwner(_display, Atom("CLIPBOARD")) != _window) // else a late message: the clipboard is this program's again
         {
             (_isOwner, _own) = (false, default);
         }
@@ -359,7 +379,6 @@ internal static unsafe class LinuxDesk
     {
         var (requestor, selection, target, property, time) = ((nuint)request[5], request[6], (nuint)request[7], (nuint)request[8], request[9]);
         property = property == 0 ? target : property;
-        var isPicture = target == Atom("image/png");
         if (target == Atom("TARGETS"))
         {
             var offered = new List<nuint> { target };
@@ -373,12 +392,17 @@ internal static unsafe class LinuxDesk
                 offered.Add(Atom("image/png"));
             }
 
+            if (_own.Files is not null)
+            {
+                offered.AddRange([Atom("text/uri-list"), Atom("x-special/gnome-copied-files")]);
+            }
+
             fixed (nuint* list = offered.ToArray())
             {
                 XChangeProperty(_display, requestor, property, Atom("ATOM"), 32, 0, (byte*)list, offered.Count);
             }
         }
-        else if ((isPicture ? _own.Png : target == Atom("UTF8_STRING") || target == Atom("text/plain;charset=utf-8") || target == Atom("text/plain") ? _own.Text : null) is { } content && content.Length < Largest())
+        else if (Own(target) is { } content && content.Length < Largest())
         {
             fixed (byte* bytes = content)
             {
@@ -397,6 +421,14 @@ internal static unsafe class LinuxDesk
         XSendEvent(_display, requestor, 0, 0, answer);
         XFlush(_display);
     }
+
+    /// <summary>What this program put on the clipboard, in the form another one asks for; null: not in this one.</summary>
+    private static byte[]? Own(nuint target) =>
+        target == Atom("UTF8_STRING") || target == Atom("text/plain;charset=utf-8") || target == Atom("text/plain") ? _own.Text
+        : target == Atom("image/png") ? _own.Png
+        : _own.Files is not { } files ? null
+        : target == Atom("text/uri-list") ? Encoding.UTF8.GetBytes(string.Concat(files.Select(file => file + "\r\n")))
+        : target == Atom("x-special/gnome-copied-files") ? Encoding.UTF8.GetBytes("copy\n" + string.Join('\n', files)) : null; // Thunar, Nemo and Caja ask for this one
 
     private static long Largest() => Math.Max((long)XExtendedMaxRequestSize(_display), (long)XMaxRequestSize(_display)) * 4 - 100;
 
