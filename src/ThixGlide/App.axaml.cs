@@ -86,7 +86,7 @@ public partial class App : Application
 
         if (OperatingSystem.IsLinux())
         {
-            // the key of this computer lies in the keyring of the desktop: a locked one asks for its password first, and nothing here stands still meanwhile
+            // the first key of this computer goes into the keyring of the desktop: a closed one asks for its password, and nothing here stands still meanwhile
             Task.Run(() => DeviceIdentity.PublicKey).ContinueWith(_ => Dispatcher.UIThread.Post(() => Start(args)), TaskScheduler.Default);
             return;
         }

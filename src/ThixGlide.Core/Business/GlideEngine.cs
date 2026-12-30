@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Sockets;
+using System.Runtime.Versioning;
 using ThixGlide.Core.Infrastructure;
 using ThixGlide.Core.Input;
 using ThixGlide.Core.Models;
@@ -262,6 +263,12 @@ public static class GlideEngine
             return;
         }
 
+        if (OperatingSystem.IsLinux() && DeviceIdentity.IsLocked)
+        {
+            StartWhenKeyringIsOpen();
+            return;
+        }
+
         lock (Gate)
         {
             _stop = new CancellationTokenSource();
@@ -320,6 +327,34 @@ public static class GlideEngine
         Log.Info($"Glide engine started on port {settings.Port} (ThixGlide {AppInfo.Version}, {System.Runtime.InteropServices.RuntimeInformation.OSDescription}, " +
                  $"desktop {Describe(_input.Screens)}{(problem is null ? "" : $", problem: {problem}")})");
         Raise();
+    }
+
+    /// <summary>No computer connects without the key of this one: the desktop asks for the password of its keyring, and the engine starts as soon as that is open.</summary>
+    [SupportedOSPlatform("linux")]
+    private static void StartWhenKeyringIsOpen()
+    {
+        CancellationToken stop;
+        lock (Gate)
+        {
+            _stop = new CancellationTokenSource();
+            stop = _stop.Token;
+        }
+
+        Log.Info("The keyring is closed: sharing starts when it is open");
+        SetProblem(DeviceIdentity.KeyringLocked);
+        Raise();
+        BackgroundWork.Run(async () =>
+        {
+            if (!await LinuxApp.WaitForKeyringAsync(stop))
+            {
+                await Task.Delay(TimeSpan.FromSeconds(5), stop); // opened just now – or the key lies in another closed one
+            }
+
+            if (!stop.IsCancellationRequested)
+            {
+                Start();
+            }
+        }, stop);
     }
 
     /// <summary>Stops everything: the connections end (the others hear "Bye"), the input is let go.</summary>
@@ -667,6 +702,11 @@ public static class GlideEngine
         if (!SettingsService.Get().IsSharingEnabled)
         {
             throw new BusinessException(T("Teilen ist ausgeschaltet – bitte zuerst einschalten.", "Sharing is off – please switch it on first."));
+        }
+
+        if (DeviceIdentity.IsLocked)
+        {
+            throw new BusinessException(DeviceIdentity.KeyringLocked);
         }
 
         try

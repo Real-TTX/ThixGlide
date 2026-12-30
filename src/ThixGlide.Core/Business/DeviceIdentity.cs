@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using ThixGlide.Core.Infrastructure;
+using ThixGlide.Core.Models;
 
 namespace ThixGlide.Core.Business;
 
@@ -26,6 +27,24 @@ public static class DeviceIdentity
             return _publicKey!;
         }
     }
+
+    /// <summary>
+    /// Linux: the key is here, but in a closed keyring (a computer that signs in without a password). Its public part is known from the record of this computer, so the
+    /// pairings stay as they are; nothing can be signed until the keyring is open: <see cref="GlideEngine.Start"/> waits for it.
+    /// </summary>
+    public static bool IsLocked
+    {
+        get
+        {
+            EnsureLoaded();
+            lock (Gate)
+            {
+                return _key is null;
+            }
+        }
+    }
+
+    internal static string KeyringLocked => T("Schlüsselbund gesperrt – zum Entsperren die App neu starten", "Keyring locked – restart the app to unlock it");
 
     /// <summary>The fingerprint of <see cref="PublicKey"/> (SHA-256, lower-case hex).</summary>
     public static string Fingerprint => FingerprintOf(PublicKey);
@@ -54,7 +73,7 @@ public static class DeviceIdentity
         EnsureLoaded();
         lock (Gate)
         {
-            return _key!.SignData(data, HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation);
+            return (_key ?? throw new BusinessException(KeyringLocked)).SignData(data, HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation);
         }
     }
 
@@ -95,6 +114,14 @@ public static class DeviceIdentity
             }
 
             _key?.Dispose();
+            _key = null;
+
+            // Linux: a key in a closed keyring is not lost. Nothing asks for the password here and no other key is made: the pairings would start again
+            if (SecretService.Has(SecretKey) && TokenStore.IsLocked(SecretKey) && ComputerService.Get(SettingsService.ComputerId) is { PublicKey: { Length: > 0 } known })
+            {
+                _publicKey = known;
+                return;
+            }
 
             var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
             if (SecretService.Read(SecretKey) is { } stored)
