@@ -10,6 +10,7 @@ using ThixGlide.Core.Business;
 using ThixGlide.Core.Infrastructure;
 using ThixGlide.Core.Models;
 using ThixGlide.Pages;
+using static ThixGlide.Tests.UiLoop;
 
 [assembly: AvaloniaTestApplication(typeof(ThixGlide.Tests.UiTestApp))]
 
@@ -742,19 +743,6 @@ public sealed class UiTests
 
         task.GetAwaiter().GetResult();
         Settle(window);
-    }
-
-    private static void Settle(Window window, bool waitLonger = false)
-    {
-        for (var round = 0; round < (waitLonger ? 30 : 8); round++)
-        {
-            Dispatcher.UIThread.RunJobs();
-            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
-            Thread.Sleep(waitLonger ? 30 : 15);
-        }
-
-        Dispatcher.UIThread.RunJobs();
-        window.UpdateLayout();
     }
 
     private static void Save(Window window, string name)
