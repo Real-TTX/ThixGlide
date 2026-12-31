@@ -1,14 +1,13 @@
 using System.Text.RegularExpressions;
 using Avalonia.Automation;
 using Avalonia.Controls;
-using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.LogicalTree;
-using Avalonia.Threading;
 using Avalonia.VisualTree;
 using MatDesktop;
 using ThixGlide.Core.Business;
 using ThixGlide.Pages;
+using static ThixGlide.Tests.UiLoop;
 
 namespace ThixGlide.Tests;
 
@@ -203,19 +202,6 @@ public sealed partial class LanguageTests : IDisposable
                 Collect(property.GetValue(item), texts, depth + 1, seen);
             }
         }
-    }
-
-    private static void Settle(Window window, bool waitLonger = false)
-    {
-        for (var round = 0; round < (waitLonger ? 30 : 8); round++)
-        {
-            Dispatcher.UIThread.RunJobs();
-            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
-            Thread.Sleep(waitLonger ? 30 : 15);
-        }
-
-        Dispatcher.UIThread.RunJobs();
-        window.UpdateLayout();
     }
 
     /// <summary>What a person reads or hears in a window, as it is drawn now.</summary>

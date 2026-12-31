@@ -165,6 +165,10 @@ title bar, menu, tray, setup window), SQLite (Microsoft.Data.Sqlite). The app fo
   trusted everywhere, removed everywhere with its local trust, two computers swapped on a third one, records as JSON, never a private key), `UiTests` (overview and dragging, a
   computer added / edited with errors at fields, pairings, the dialogs, the settings of sharing, every page light/dark with the keys, snapshot,
   word mark, version, tray, colours, the copies) `PlatformTests` (setup, autostart, updates) and `SecureInputTests` (the sign-in service: frames, what it drops, every key fits, greeting, the elevated job checks, UAC asked, sc.exe lines, the words per state, the pipe rights – the real service, helper and a locked session only on real computers). `THIXGLIDE_SCREENSHOTS=<folder>` keeps screenshots.
+- **UI tests** (`[AvaloniaFact]`) run on the UI thread, so the app goes on only when the test lets it: through `Settle`, `WaitUntil` and `RunFor` of `UiLoop`
+  (`using static ThixGlide.Tests.UiLoop;`), never through a pump of their own. `Dispatcher.RunJobs` looks at the timers only after a job it ran: in a window
+  at rest no `DispatcherTimer` fired. Every step that runs tests has `timeout-minutes` and `--blame-hang-timeout` (`WorkflowTests`): a test that hangs is
+  named and ends the job.
 - **The end of a test** (`TestData.Dispose`): its windows close (`UiTestApp.CloseWindows`), the engine stops and `BackgroundWork.WaitUntilIdle` waits for the work the
   engine, the links, the transfers and the discovery started (always `BackgroundWork.Run`, never `_ = Task.Run` there) – a late step wrote a computer of
   the last test into the data of the next one. An error on the dispatcher is collected (`UiTestApp`) and fails its own test: thrown while Avalonia took the app
